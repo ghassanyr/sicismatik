@@ -1,0 +1,3 @@
+# Compiled ahead of time on install, so the first start and first animations are smooth.
+HSPLcom/sicmatik/app/**->**(**)**
+Lcom/sicmatik/app/**;

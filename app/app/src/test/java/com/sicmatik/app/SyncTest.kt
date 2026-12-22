@@ -5,8 +5,6 @@ import com.sicmatik.app.data.Api
 import com.sicmatik.app.data.LocalDb
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.domain.LogType
-import java.io.File
-import java.net.Socket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,7 +18,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,31 +28,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
 class SyncTest {
-    private val port = 18095
-    private lateinit var dir: File
-    private var server: Process? = null
+    private val server = TestServer(18095)
     private val phones = mutableListOf<Phone>()
-
-    private fun pocketbase(vararg args: String): Process {
-        val root = File(System.getProperty("user.dir")!!).resolve("../../server").canonicalPath
-        return ProcessBuilder(
-            System.getenv("PB_BIN"), *args, "--dir=$dir", "--hooksDir=$root/pb_hooks",
-            "--migrationsDir=$root/pb_migrations", "--automigrate=false",
-        ).redirectErrorStream(true).redirectOutput(File(dir.path + ".log")).start()
-    }
-
-    private fun startServer() {
-        server = pocketbase("serve", "--http=127.0.0.1:$port")
-        repeat(100) { if (runCatching { Socket("127.0.0.1", port).close() }.isSuccess) return; Thread.sleep(50) }
-        error("server did not start: " + File(dir.path + ".log").readText())
-    }
-
-    private fun stopServer() = server?.run { destroy(); waitFor() }
 
     inner class Phone(var clock: () -> Long = System::currentTimeMillis) {
         var token: String? = null
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val api = Api("http://127.0.0.1:$port", "test-key-123", Api.baseClient().build(), { token }, { token = it })
+        val api = Api(server.url, TestServer.KEY, Api.baseClient().build(), { token }, { token = it })
         val db = LocalDb(ApplicationProvider.getApplicationContext(), "phone${phones.size}.db")
         val repo = Repository(db, api, scope, now = { clock() }).also { phones += this }
         val visible get() = repo.logs.value.values.filter { !it.deleted }
@@ -64,18 +43,11 @@ class SyncTest {
 
     private fun check(block: suspend () -> Unit) = runBlocking { withTimeout(20_000) { block() } }
 
-    @Before fun setUp() {
-        assumeTrue("PB_BIN is not set", System.getenv("PB_BIN") != null)
-        dir = File.createTempFile("sicmatik", "pb").apply { delete(); mkdirs() }
-        pocketbase("migrate", "up").waitFor()
-        pocketbase("group-key", "test-key-123").waitFor()
-        startServer()
-    }
+    @Before fun setUp() = server.create()
 
     @After fun tearDown() {
         phones.forEach { it.scope.cancel(); it.db.close() }
-        stopServer()
-        if (::dir.isInitialized) { dir.deleteRecursively(); File(dir.path + ".log").delete() }
+        server.destroy()
     }
 
     @Test fun `a log shows up live on the other phone, and so does deleting it`() = check {
@@ -100,7 +72,7 @@ class SyncTest {
         val a = Phone(); a.repo.sync()
         val me = a.repo.players.value.first()
         a.repo.choosePlayer(me.id)
-        stopServer()
+        server.stop()
         val entry = a.repo.add(LogType.Piss, me.id)
         a.repo.change(entry.id) { it.copy(rating = 4) }
         assertFalse(a.repo.sync())
@@ -111,7 +83,7 @@ class SyncTest {
         assertEquals(me.id, reopened.me.value)
         assertEquals(4, reopened.logs.value.getValue(entry.id).rating)
 
-        startServer()
+        server.start()
         assertTrue(reopened.sync()); assertTrue(reopened.sync())
         assertEquals(0, reopened.logs.value.getValue(entry.id).rev)
         val b = Phone(); assertTrue(b.repo.sync())
@@ -121,9 +93,9 @@ class SyncTest {
     @Test fun `an answer that got lost does not make a duplicate`() = check {
         val a = Phone(); a.repo.sync()
         val me = a.repo.players.value.first()
-        stopServer()
+        server.stop()
         val entry = a.repo.add(LogType.Shit, me.id)
-        startServer()
+        server.start()
         a.api.createLog(entry) // arrives, but the phone never hears about it
         assertTrue(a.repo.sync())
         val saved = a.repo.logs.value.getValue(entry.id)
@@ -133,12 +105,12 @@ class SyncTest {
     @Test fun `a log the server refuses is marked, not lost, and does not block others`() = check {
         val a = Phone(); a.repo.sync()
         val me = a.repo.players.value.first()
-        stopServer()
+        server.stop()
         a.clock = { System.currentTimeMillis() - 60 * 3600_000L }
         val old = a.repo.add(LogType.Shit, me.id)
         a.clock = System::currentTimeMillis
         val fresh = a.repo.add(LogType.Piss, me.id)
-        startServer()
+        server.start()
         assertTrue(a.repo.sync())
         assertTrue(a.repo.logs.value.getValue(old.id).rejected)
         assertTrue(a.repo.logs.value.getValue(fresh.id).onServer)
@@ -167,9 +139,9 @@ class SyncTest {
         val a = Phone(); val b = Phone()
         a.repo.sync()
         a.goLive(); a.repo.live.first { it }
-        stopServer()
+        server.stop()
         a.repo.live.first { !it }
-        startServer()
+        server.start()
         b.repo.sync()
         b.repo.add(LogType.Piss, b.repo.players.value.first().id)
         a.repo.networkAvailable()

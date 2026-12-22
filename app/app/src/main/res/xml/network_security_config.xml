@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Our own server has its own certificate, so public transparency logs don't know it. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">77.42.73.172</domain>
+        <trust-anchors>
+            <certificates src="@raw/sicmatik_cert" />
+        </trust-anchors>
+        <certificateTransparency enabled="false" />
+    </domain-config>
+</network-security-config>

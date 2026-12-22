@@ -23,7 +23,7 @@ android {
     defaultConfig {
         applicationId = "com.sicmatik.app"
         minSdk = 28
-        targetSdk = 37
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1"
         buildConfigField("String", "SERVER", "\"https://77.42.73.172:8443\"")
@@ -65,6 +65,9 @@ android {
     packaging {
         resources.excludes += listOf("META-INF/*.version", "META-INF/**/LICENSE*", "kotlin/**", "DebugProbesKt.bin")
     }
+
+    // Lint next to the shrinker needs more memory than this machine has to spare. Run ./build.sh lint on its own.
+    lint.checkReleaseBuilds = false
 
     testOptions.unitTests {
         isIncludeAndroidResources = true

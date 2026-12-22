@@ -9,12 +9,10 @@ if ! ./build.sh -q testClasspath > build/compile.log 2>&1; then
   grep -E '^e:|error:|went wrong' -A3 build/compile.log | head -60
   exit 1
 fi
-./gradlew --stop > /dev/null
 
 cd app
 run() {
-  systemd-run --user --scope --quiet -p MemoryMax=950M -- choom -n 1000 -- \
-    java -Xmx420m -XX:+UseSerialGC \
+  ../limited.sh 650 120 java -Xmx360m -XX:+UseSerialGC \
     --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED \
     -Drobolectric.pixelCopyRenderMode=hardware -Droborazzi.test.record=true \
     -cp "$(cat build/test.classpath)" org.junit.runner.JUnitCore "${@/#/com.sicmatik.app.}"
