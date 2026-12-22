@@ -9,9 +9,16 @@ val keystore = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
 
+// groupKey=... : the shared key the app signs in with. See /etc/sicmatik/group-key on the server.
+val secrets = Properties().apply {
+    rootProject.file("secrets.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+}
+
 android {
     namespace = "com.sicmatik.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.sicmatik.app"
@@ -20,6 +27,7 @@ android {
         versionCode = 1
         versionName = "0.1"
         buildConfigField("String", "SERVER", "\"https://77.42.73.172:8443\"")
+        buildConfigField("String", "GROUP_KEY", "\"${secrets.getProperty("groupKey", "")}\"")
     }
 
     androidResources {
@@ -61,7 +69,7 @@ android {
     testOptions.unitTests {
         isIncludeAndroidResources = true
         all {
-            it.maxHeapSize = "900m"
+            it.maxHeapSize = "512m"
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
             listOf("PB_BIN", "SHOTS").forEach { name -> System.getenv(name)?.let { v -> it.environment(name, v) } }
         }
@@ -89,4 +97,15 @@ dependencies {
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     debugImplementation(libs.compose.ui.test.manifest)
+}
+
+// Lets ./test.sh run the tests without Gradle in memory at the same time.
+afterEvaluate {
+    val classpath: FileCollection = files(tasks.named<Test>("testDebugUnitTest").get().classpath)
+    tasks.register("testClasspath") {
+        val out = layout.buildDirectory.file("test.classpath")
+        inputs.files(classpath)
+        outputs.file(out)
+        doLast { out.get().asFile.writeText(classpath.asPath) }
+    }
 }

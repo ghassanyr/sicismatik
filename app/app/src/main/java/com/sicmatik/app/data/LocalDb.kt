@@ -1,0 +1,113 @@
+package com.sicmatik.app.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.sicmatik.app.domain.LogEntry
+import com.sicmatik.app.domain.LogSize
+import com.sicmatik.app.domain.LogType
+import com.sicmatik.app.domain.Player
+import com.sicmatik.app.domain.Reaction
+
+/** The phone's own copy of everything, so the app opens instantly and works offline. */
+class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelper(context, name, null, 1) {
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        db.enableWriteAheadLogging()
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE logs (id TEXT PRIMARY KEY, player TEXT NOT NULL, by TEXT NOT NULL, type TEXT NOT NULL,
+               at INTEGER NOT NULL, deleted INTEGER NOT NULL, rating INTEGER NOT NULL, size TEXT NOT NULL,
+               duration INTEGER NOT NULL, note TEXT NOT NULL, rev INTEGER NOT NULL, on_server INTEGER NOT NULL,
+               updated TEXT NOT NULL, rejected INTEGER NOT NULL)""",
+        )
+        db.execSQL(
+            """CREATE TABLE reactions (id TEXT PRIMARY KEY, log TEXT NOT NULL, player TEXT NOT NULL,
+               emoji TEXT NOT NULL, deleted INTEGER NOT NULL, rev INTEGER NOT NULL, on_server INTEGER NOT NULL,
+               updated TEXT NOT NULL)""",
+        )
+        db.execSQL(
+            """CREATE TABLE players (id TEXT PRIMARY KEY, name TEXT NOT NULL, dog INTEGER NOT NULL,
+               color INTEGER NOT NULL, photo TEXT NOT NULL, position INTEGER NOT NULL)""",
+        )
+        db.execSQL("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
+    fun logs(): List<LogEntry> = all("logs") {
+        LogEntry(
+            id = text("id"), playerId = text("player"), byId = text("by"), type = LogType.of(text("type")),
+            at = long("at"), deleted = flag("deleted"), rating = int("rating"), size = LogSize.of(text("size")),
+            durationSeconds = int("duration"), note = text("note"), rev = int("rev"),
+            onServer = flag("on_server"), updated = text("updated"), rejected = flag("rejected"),
+        )
+    }
+
+    fun reactions(): List<Reaction> = all("reactions") {
+        Reaction(
+            id = text("id"), logId = text("log"), playerId = text("player"), emoji = text("emoji"),
+            deleted = flag("deleted"), rev = int("rev"), onServer = flag("on_server"), updated = text("updated"),
+        )
+    }
+
+    fun players(): List<Player> = all("players") {
+        Player(text("id"), text("name"), flag("dog"), int("color"), text("photo"), int("position"))
+    }
+
+    fun saveLogs(entries: Collection<LogEntry>) = save("logs", entries) {
+        put("id", it.id); put("player", it.playerId); put("by", it.byId); put("type", it.type.wire)
+        put("at", it.at); put("deleted", it.deleted); put("rating", it.rating); put("size", it.size?.wire.orEmpty())
+        put("duration", it.durationSeconds); put("note", it.note); put("rev", it.rev)
+        put("on_server", it.onServer); put("updated", it.updated); put("rejected", it.rejected)
+    }
+
+    fun saveReactions(entries: Collection<Reaction>) = save("reactions", entries) {
+        put("id", it.id); put("log", it.logId); put("player", it.playerId); put("emoji", it.emoji)
+        put("deleted", it.deleted); put("rev", it.rev); put("on_server", it.onServer); put("updated", it.updated)
+    }
+
+    fun savePlayers(entries: Collection<Player>) = save("players", entries) {
+        put("id", it.id); put("name", it.name); put("dog", it.isDog); put("color", it.color)
+        put("photo", it.photo); put("position", it.position)
+    }
+
+    operator fun get(key: String): String? =
+        readableDatabase.rawQuery("SELECT v FROM kv WHERE k = ?", arrayOf(key)).use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+
+    operator fun set(key: String, value: String?) {
+        if (value == null) {
+            writableDatabase.delete("kv", "k = ?", arrayOf(key))
+        } else {
+            writableDatabase.replace("kv", null, ContentValues().apply { put("k", key); put("v", value) })
+        }
+    }
+
+    private fun <T> all(table: String, read: Cursor.() -> T): List<T> =
+        readableDatabase.query(table, null, null, null, null, null, null).use { c ->
+            buildList(c.count) { while (c.moveToNext()) add(c.read()) }
+        }
+
+    private fun <T> save(table: String, items: Collection<T>, fill: ContentValues.(T) -> Unit) {
+        if (items.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            items.forEach { db.replaceOrThrow(table, null, ContentValues().apply { fill(it) }) }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+}
+
+private fun Cursor.text(name: String): String = getString(getColumnIndexOrThrow(name))
+private fun Cursor.int(name: String): Int = getInt(getColumnIndexOrThrow(name))
+private fun Cursor.long(name: String): Long = getLong(getColumnIndexOrThrow(name))
+private fun Cursor.flag(name: String): Boolean = int(name) != 0
