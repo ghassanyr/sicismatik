@@ -1,0 +1,24 @@
+# secrets
+*.key
+*.jks
+*.keystore
+keystore.properties
+service-account*.json
+google-services.json
+.env
+
+# android / gradle
+.gradle/
+.kotlin/
+build/
+local.properties
+captures/
+*.apk
+*.aab
+
+# pocketbase runtime
+pb_data/
+types.d.ts
+
+.idea/
+.DS_Store
