@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Sicmatik" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
+
+    <style name="Theme.Sicmatik.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/gold</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_fg</item>
+        <item name="postSplashScreenTheme">@style/Theme.Sicmatik</item>
+    </style>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gold">#FFC531</color>
+    <color name="window">#FFF4DF</color>
+    <color name="poop">#8A5530</color>
+    <color name="poop_fold">#6E4022</color>
+    <color name="poop_shine">#B07A4C</color>
+</resources>

@@ -1,4 +1,107 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Sıçmatik</string>
+    <string name="home">Home</string>
+    <string name="stats">Stats</string>
+    <string name="crowns">Crowns</string>
+    <string name="i_shit">I shat</string>
+    <string name="i_pissed">I pissed</string>
+    <string name="did_shit">%s shat</string>
+    <string name="did_piss">%s pissed</string>
+    <string name="hold">Hold it</string>
+    <string name="me">Me</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="logged">%1$s +%2$d points</string>
+    <string name="undo">Undo</string>
+    <string name="details">Details</string>
+    <string name="logged_by">logged by %s</string>
+    <string name="waiting">Waiting to be sent</string>
+    <string name="rejected">Not accepted: over 48 hours old or in the future</string>
+    <string name="offline">Offline</string>
+    <string name="last_hour">Final hour!</string>
+    <string name="empty_title">The throne is empty</string>
+    <string name="empty_text">Nothing in the last two weeks. Be the first.</string>
+    <string name="leader">Leader</string>
+    <string name="shit_crown">Shit crown</string>
+    <string name="piss_crown">Piss crown</string>
+    <string name="free_spot">Free spot</string>
+    <string name="rating">How was it?</string>
+    <string name="size">Size</string>
+    <string name="duration">Time spent</string>
+    <string name="note">Note</string>
+    <string name="note_hint">Anything to add?</string>
+    <string name="size_small">Small</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_large">Large</string>
+    <string name="size_legendary">Legendary</string>
+    <string name="minutes">%d min</string>
+    <string name="change_time">Change time</string>
+    <string name="delete">Delete</string>
+    <string name="time_invalid">Pick a time within the last 48 hours.</string>
+    <string name="who_title">Who are you?</string>
+    <string name="who_text">Pick the owner of this phone. You can change it any time.</string>
+    <string name="take_spot">Tap to add your name</string>
+    <string name="dog_note">%1$s is competing too. Any of you can log for %1$s.</string>
+    <string name="no_connection">Can\'t reach the server. Check your connection.</string>
+    <string name="retry">Try again</string>
+    <string name="change_photo">Change photo</string>
+    <string name="name_hint">Name</string>
+    <string name="save">Save</string>
+    <string name="saving">Saving…</string>
+    <string name="save_failed">Couldn\'t save. Check your connection and try again.</string>
+    <string name="photo_failed">Couldn\'t open that photo. Try another one.</string>
+    <string name="this_is_me">This is me</string>
+    <string name="shits">Shits</string>
+    <string name="pisses">Pisses</string>
+    <string name="points">Points</string>
+    <string name="last_days">Last %d days</string>
+    <string name="by_hour">Time of day</string>
+    <string name="records">Records</string>
+    <string name="streak">Current streak</string>
+    <string name="longest_streak">Longest streak</string>
+    <string name="most_shits">Most shits in a day</string>
+    <string name="most_pisses">Most pisses in a day</string>
+    <string name="longest_sitting">Longest sitting</string>
+    <string name="streak_note">A streak is days in a row with at least one shit.</string>
+    <string name="achievements">Achievements %1$d/%2$d</string>
+    <string name="ach_first">First of many</string>
+    <string name="ach_first_text">Log your first shit</string>
+    <string name="ach_night">Night shift</string>
+    <string name="ach_night_text">Log between 2 and 5 am</string>
+    <string name="ach_five">High five</string>
+    <string name="ach_five_text">5 shits in one day</string>
+    <string name="ach_streak">Like clockwork</string>
+    <string name="ach_streak_text">A 7-day streak</string>
+    <string name="ach_legend">Legend</string>
+    <string name="ach_legend_text">Log a legendary one</string>
+    <string name="ach_marathon">Marathon</string>
+    <string name="ach_marathon_text">Sit for 30 minutes</string>
+    <string name="ach_fountain">Fountain</string>
+    <string name="ach_fountain_text">10 pisses in one day</string>
+    <string name="ach_hundred">Centurion</string>
+    <string name="ach_hundred_text">100 shits in total</string>
+    <string name="hall_of_fame">Hall of fame</string>
+    <string name="no_history">The first winner appears here when the week ends.</string>
+    <string name="weeks_won">Weeks won</string>
+    <plurals name="days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+    <plurals name="hours_left">
+        <item quantity="one">%d hour left</item>
+        <item quantity="other">%d hours left</item>
+    </plurals>
+    <plurals name="days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+    <plurals name="points_short">
+        <item quantity="one">%d point</item>
+        <item quantity="other">%d points</item>
+    </plurals>
 </resources>
