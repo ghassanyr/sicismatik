@@ -29,6 +29,11 @@ chmod -R u=rwX,go=rX "$app"
 
 "$here/make-cert.sh" "$ip"
 
+# The shared key the app signs in with.
+if [[ ! -f /etc/sicmatik/group-key ]]; then
+  (umask 077; openssl rand -hex 24 > /etc/sicmatik/group-key)
+fi
+
 install -m 644 "$here/sicmatik.service" /etc/systemd/system/sicmatik.service
 systemctl daemon-reload
 systemctl enable --quiet sicmatik
@@ -38,6 +43,9 @@ for _ in $(seq 50); do
   sleep 0.2
 done
 curl -fsS -o /dev/null http://127.0.0.1:8090/api/health || { journalctl -u sicmatik -n 30 --no-pager; exit 1; }
+
+(cd / && runuser -u sicmatik -- "$app/pocketbase" group-key "$(cat /etc/sicmatik/group-key)" \
+  --dir=/var/lib/sicmatik --hooksDir="$app/pb_hooks" --migrationsDir="$app/pb_migrations" --automigrate=false)
 
 # One new site file. If nginx rejects it, take it out again and leave nginx as it was.
 install -m 644 "$here/nginx-sicmatik.conf" /etc/nginx/sites-available/sicmatik

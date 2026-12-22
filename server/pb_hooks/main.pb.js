@@ -16,29 +16,24 @@ onRecordUpdateRequest((e) => {
   e.next()
 }, "logs")
 
-// pocketbase player <username> <password> <display name> <emoji> <#colour>
-// Creates a player, or updates the one with that username.
+// pocketbase group-key <key>
+// Sets the shared key that the app signs in with.
 $app.rootCmd.addCommand(new Command({
-  use: "player",
-  short: "Create or update a player",
+  use: "group-key",
+  short: "Set the shared key the app signs in with",
   run: (cmd, args) => {
-    if (args.length !== 5) {
-      throw new Error("usage: player <username> <password> <display name> <emoji> <#colour>")
+    if (args.length !== 1) {
+      throw new Error("usage: group-key <key>")
     }
-    const [username, password, name, emoji, color] = args
-    let record
+    let group
     try {
-      record = $app.findFirstRecordByData("users", "username", username)
+      group = $app.findFirstRecordByData("users", "username", "group")
     } catch (_) {
-      record = new Record($app.findCollectionByNameOrId("users"))
-      record.set("username", username)
+      group = new Record($app.findCollectionByNameOrId("users"))
+      group.set("username", "group")
     }
-    record.set("name", name)
-    record.set("emoji", emoji)
-    record.set("color", color)
-    record.set("verified", true)
-    record.setPassword(password)
-    $app.save(record)
-    console.log(`saved player ${username} (${record.id})`)
+    group.setPassword(args[0])
+    $app.save(group)
+    console.log("group key saved")
   },
 }))

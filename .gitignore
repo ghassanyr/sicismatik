@@ -3,6 +3,7 @@
 *.jks
 *.keystore
 keystore.properties
+secrets.properties
 service-account*.json
 google-services.json
 .env

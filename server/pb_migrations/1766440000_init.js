@@ -1,29 +1,25 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 migrate((app) => {
+  // There are no personal accounts. Every phone signs in as one shared "group"
+  // user with a key built into the app, then picks which player it belongs to.
   const signedIn = `@request.auth.id != ""`
-  const own = `@request.auth.id != "" && user = @request.auth.id`
-  // Updates may touch a record only if it is yours and stays yours.
-  const ownAndStaysOwn = `${own} && (@request.body.user:isset = false || @request.body.user = user)`
 
   const autodates = [
     { name: "created", type: "autodate", onCreate: true },
     { name: "updated", type: "autodate", onCreate: true, onUpdate: true },
   ]
 
-  // --- players -------------------------------------------------------------
+  // --- group key -----------------------------------------------------------
   const users = app.findCollectionByNameOrId("users")
-  users.listRule = signedIn
-  users.viewRule = signedIn
-  users.createRule = null // no sign-up, see the "player" command in main.pb.js
-  users.updateRule = `id = @request.auth.id`
+  users.listRule = null
+  users.viewRule = null
+  users.createRule = null
+  users.updateRule = null // so nobody can lock the others out
   users.deleteRule = null
   users.fields.removeByName("avatar")
-  users.fields.add(new TextField({ name: "username", required: true, min: 2, max: 24, pattern: "^[a-z0-9_]+$" }))
-  users.fields.add(new TextField({ name: "emoji", max: 16 }))
-  users.fields.add(new TextField({ name: "color", pattern: "^#[0-9a-fA-F]{6}$" }))
-  users.fields.getByName("name").required = true
-  users.fields.getByName("name").max = 24
+  users.fields.removeByName("name")
+  users.fields.add(new TextField({ name: "username", required: true, max: 24 }))
   users.fields.getByName("email").required = false
   users.addIndex("idx_users_username", true, "username", "")
   users.passwordAuth.enabled = true
@@ -32,17 +28,52 @@ migrate((app) => {
   users.authAlert.enabled = false
   app.save(users)
 
+  // --- players -------------------------------------------------------------
+  const players = new Collection({
+    type: "base",
+    name: "players",
+    listRule: signedIn,
+    viewRule: signedIn,
+    createRule: null,
+    updateRule: `${signedIn} && @request.body.kind:isset = false`,
+    deleteRule: null,
+    fields: [
+      { name: "name", type: "text", max: 24 }, // empty = free spot
+      { name: "kind", type: "select", values: ["human", "dog"], required: true, maxSelect: 1 },
+      { name: "color", type: "text", pattern: "^#[0-9a-fA-F]{6}$" },
+      {
+        name: "photo", type: "file", maxSelect: 1, maxSize: 1024 * 1024,
+        mimeTypes: ["image/jpeg", "image/png", "image/webp"],
+      },
+      { name: "position", type: "number", onlyInt: true },
+      ...autodates,
+    ],
+  })
+  app.save(players)
+  for (const [position, kind, name, color] of [
+    [1, "human", "", "#E4683A"],
+    [2, "human", "", "#3E8E7E"],
+    [3, "human", "", "#7C6BC4"],
+    [4, "dog", "Jc", "#E0A030"],
+  ]) {
+    const player = new Record(players)
+    player.load({ position, kind, name, color })
+    app.save(player)
+  }
+
   // --- logs ----------------------------------------------------------------
   const logs = new Collection({
     type: "base",
     name: "logs",
     listRule: signedIn,
     viewRule: signedIn,
-    createRule: own,
-    updateRule: ownAndStaysOwn,
+    createRule: signedIn,
+    updateRule: signedIn,
     deleteRule: null, // deletes are the `deleted` flag, so offline phones learn about them
     fields: [
-      { name: "user", type: "relation", collectionId: users.id, required: true, maxSelect: 1, cascadeDelete: true },
+      { name: "player", type: "relation", collectionId: players.id, required: true, maxSelect: 1, cascadeDelete: true },
+      // Whose phone it came from: differs from `player` when someone logs for the dog.
+      { name: "by", type: "relation", collectionId: players.id, maxSelect: 1 },
       { name: "type", type: "select", values: ["shit", "piss"], required: true, maxSelect: 1 },
       { name: "at", type: "date", required: true },
       { name: "deleted", type: "bool" },
@@ -54,7 +85,7 @@ migrate((app) => {
     ],
     indexes: [
       "CREATE INDEX idx_logs_updated ON logs (updated)",
-      "CREATE INDEX idx_logs_user_at ON logs (user, at)",
+      "CREATE INDEX idx_logs_player_at ON logs (player, at)",
     ],
   })
   app.save(logs)
@@ -65,37 +96,20 @@ migrate((app) => {
     name: "reactions",
     listRule: signedIn,
     viewRule: signedIn,
-    createRule: own,
-    updateRule: `${ownAndStaysOwn} && (@request.body.log:isset = false || @request.body.log = log)`,
+    createRule: signedIn,
+    updateRule: signedIn,
     deleteRule: null,
     fields: [
       { name: "log", type: "relation", collectionId: logs.id, required: true, maxSelect: 1, cascadeDelete: true },
-      { name: "user", type: "relation", collectionId: users.id, required: true, maxSelect: 1, cascadeDelete: true },
+      { name: "player", type: "relation", collectionId: players.id, required: true, maxSelect: 1, cascadeDelete: true },
       { name: "emoji", type: "text", required: true, max: 16 },
       { name: "deleted", type: "bool" },
       ...autodates,
     ],
     indexes: [
-      "CREATE UNIQUE INDEX idx_reactions_log_user ON reactions (log, user)",
+      "CREATE UNIQUE INDEX idx_reactions_log_player ON reactions (log, player)",
       "CREATE INDEX idx_reactions_updated ON reactions (updated)",
     ],
-  }))
-
-  // --- push devices --------------------------------------------------------
-  app.save(new Collection({
-    type: "base",
-    name: "devices",
-    listRule: own,
-    viewRule: own,
-    createRule: own,
-    updateRule: ownAndStaysOwn,
-    deleteRule: own,
-    fields: [
-      { name: "user", type: "relation", collectionId: users.id, required: true, maxSelect: 1, cascadeDelete: true },
-      { name: "token", type: "text", required: true, max: 4096 },
-      ...autodates,
-    ],
-    indexes: ["CREATE UNIQUE INDEX idx_devices_token ON devices (token)"],
   }))
 
   // --- weekly scores -------------------------------------------------------
@@ -108,15 +122,15 @@ migrate((app) => {
     viewRule: signedIn,
     viewQuery: `
       SELECT
-        (l.user || '_' || date(l.at, '+3 hours', 'weekday 0', '-6 days')) AS id,
-        l.user AS user,
+        (l.player || '_' || date(l.at, '+3 hours', 'weekday 0', '-6 days')) AS id,
+        l.player AS player,
         CAST(date(l.at, '+3 hours', 'weekday 0', '-6 days') AS TEXT) AS week,
         CAST(SUM(l.type = 'shit') AS INTEGER) AS shits,
         CAST(SUM(l.type = 'piss') AS INTEGER) AS pisses,
         CAST(SUM(CASE l.type WHEN 'shit' THEN 3 ELSE 1 END) AS INTEGER) AS points
       FROM logs l
       WHERE l.deleted = FALSE
-      GROUP BY l.user, date(l.at, '+3 hours', 'weekday 0', '-6 days')
+      GROUP BY l.player, date(l.at, '+3 hours', 'weekday 0', '-6 days')
     `,
   }))
 
@@ -134,7 +148,7 @@ migrate((app) => {
   ]
   app.save(settings)
 }, (app) => {
-  for (const name of ["week_scores", "devices", "reactions", "logs"]) {
+  for (const name of ["week_scores", "reactions", "logs", "players"]) {
     app.delete(app.findCollectionByNameOrId(name))
   }
 })
