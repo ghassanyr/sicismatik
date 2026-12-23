@@ -44,19 +44,29 @@ class PhotoStore(context: Context, private val repository: Repository) {
 
     fun cached(player: Player): ImageBitmap? = if (player.photo.isEmpty()) null else memory[player.photo]
 
-    suspend fun load(player: Player): ImageBitmap? = cached(player) ?: withContext(Dispatchers.IO) {
+    /** Only from this phone, so it never waits for the internet. */
+    suspend fun saved(player: Player): ImageBitmap? = cached(player) ?: withContext(Dispatchers.IO) {
+        val file = File(dir, player.photo)
+        if (player.photo.isEmpty() || !file.exists()) null else show(player, file.readBytes())
+    }
+
+    suspend fun load(player: Player): ImageBitmap? = saved(player) ?: withContext(Dispatchers.IO) {
         if (player.photo.isEmpty()) return@withContext null
         try {
-            val file = File(dir, player.photo)
-            val bytes = if (file.exists()) file.readBytes() else repository.photo(player.id, player.photo).also {
-                dir.mkdirs()
-                file.writeBytes(it)
-            }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()?.also { memory.put(player.photo, it) }
+            val bytes = repository.photo(player.id, player.photo)
+            dir.mkdirs()
+            // Renamed when complete, because the app and the widget can both be reading.
+            val part = File.createTempFile("photo", null, dir)
+            part.writeBytes(bytes)
+            part.renameTo(File(dir, player.photo))
+            show(player, bytes)
         } catch (_: IOException) {
             null // offline: the initial is shown until next time
         }
     }
+
+    private fun show(player: Player, jpeg: ByteArray) =
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap()?.also { memory.put(player.photo, it) }
 }
 
 val LocalPhotos = staticCompositionLocalOf<PhotoStore?> { null }

@@ -22,11 +22,12 @@ if [[ $# -gt 0 ]]; then
   exit
 fi
 
-# Drawing the screens takes longest, so the rest runs next to it.
-others=($(cd src/test/java/com/sicmatik/app && ls *Test.kt | sed 's/\.kt$//' | grep -v '^ScreensTest$'))
-run ScreensTest > build/screens.log 2>&1 & screens=$!
+# Drawing takes the most memory, so those two take turns while the rest runs next to them.
+others=($(cd src/test/java/com/sicmatik/app && ls *Test.kt | sed 's/\.kt$//' | grep -vE '^(Screens|Widget)Test$'))
+drawing() { local ok=0; run ScreensTest || ok=1; run WidgetTest || ok=1; return $ok; }
+drawing > build/drawing.log 2>&1 & drawing=$!
 status=0
 run "${others[@]}" || status=1
-wait $screens || status=1
-cat build/screens.log
+wait $drawing || status=1
+cat build/drawing.log
 exit $status

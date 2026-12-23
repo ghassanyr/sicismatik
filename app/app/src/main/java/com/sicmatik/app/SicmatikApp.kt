@@ -10,6 +10,7 @@ import com.sicmatik.app.data.LocalDb
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.data.SyncWorker
 import com.sicmatik.app.push.Notifications
+import com.sicmatik.app.ui.components.PhotoStore
 import com.sicmatik.app.widget.keepWidgetFresh
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,8 @@ open class SicmatikApp : Application(), Configuration.Provider {
         )
         Repository(LocalDb(this), api, scope, scheduleSync = { SyncWorker.schedule(this) })
     }
+
+    val photos by lazy { PhotoStore(this, repository) }
 
     // WorkManager starts when it is first needed instead of slowing down every launch.
     override val workManagerConfiguration = Configuration.Builder().build()

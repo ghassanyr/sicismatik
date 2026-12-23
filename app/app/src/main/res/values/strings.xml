@@ -94,9 +94,10 @@
     <string name="notifications_off">Notifications are turned off in your phone\'s settings.</string>
     <string name="open_settings">Open settings</string>
     <string name="add_widget">Add home screen widget</string>
-    <string name="widget_about">Log without opening the app</string>
+    <string name="widget_about">See who\'s on the throne and log without opening the app</string>
     <string name="widget_open">Tap to get started</string>
-    <string name="widget_today">Today</string>
+    <string name="widget_empty">The throne is empty</string>
+    <string name="widget_tied">Tied</string>
     <string name="widget_switch">Logging for %s. Tap to switch</string>
     <string name="widget_undo">+%d · Undo</string>
     <plurals name="days_left">

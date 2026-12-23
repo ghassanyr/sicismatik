@@ -4,6 +4,8 @@ import android.app.Application
 import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.ui.unit.DpSize
@@ -15,11 +17,11 @@ import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.push.Notifications
+import com.sicmatik.app.widget.SicmatikWidget
 import com.sicmatik.app.widget.WidgetContent
 import com.sicmatik.app.widget.WidgetState
 import java.io.File
 import java.time.Instant
-import java.time.ZoneId
 import java.util.TimeZone
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -37,7 +39,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(application = Application::class, qualifiers = "tr-rTR-w393dp-h852dp-xhdpi")
 class WidgetTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
-    private val zone = ZoneId.of("Europe/Istanbul")
     private val now = Instant.parse("2026-12-23T18:40:00Z").toEpochMilli()
     private val hour = 3_600_000L
     private val players = listOf(
@@ -49,26 +50,44 @@ class WidgetTest {
         log("1", "a", LogType.Shit, 2), log("2", "a", LogType.Piss, 1), log("3", "a", LogType.Piss, 5), log("4", "a", LogType.Piss, 22),
         log("5", "jc", LogType.Piss, 1), log("9", "b", LogType.Piss, 4), log("6", "b", LogType.Shit, 3), log("7", "b", LogType.Shit, 30), log("8", "a", LogType.Shit, 1).copy(deleted = true),
     )
-    private fun state(me: String? = "a", forDog: Boolean = false, undo: String? = null) = WidgetState.of(players, logs, me, forDog, undo, now, zone)
+    private fun state(me: String? = "a", forDog: Boolean = false, undo: String? = null, logs: List<LogEntry> = this.logs) = WidgetState.of(players, logs, me, forDog, undo, now)
 
     @Before fun zone() = TimeZone.setDefault(TimeZone.getTimeZone("Europe/Istanbul"))
 
-    @Test fun `counts today for whoever is chosen`() {
-        assertEquals(1 to 2, state()!!.let { it.shitsToday to it.pissesToday }) // yesterday's and deleted ones are out
-        assertEquals("Jc" to 1, state(forDog = true)!!.let { it.player.name to it.pissesToday })
-        assertEquals(listOf("b", "a"), state()!!.standings.take(2).map { it.player.id })
+    private val tied = logs + log("10", "a", LogType.Piss, 6)
+    private val names = { state: WidgetState? -> state!!.leaders.map { it.player.name } }
+
+    @Test fun `the throne belongs to this week's leader`() {
+        assertEquals(listOf("Mert"), names(state()))
+        assertEquals("whoever the buttons log for", listOf("Mert"), names(state(forDog = true)))
+        assertEquals("level players share it", listOf("Ayça", "Mert"), names(state(logs = tied)))
+        assertEquals("nobody has logged yet", emptyList<String>(), names(state(logs = emptyList())))
+        assertEquals("last week doesn't count", emptyList<String>(), names(state(logs = listOf(log("1", "a", LogType.Shit, 24 * 7)))))
+        assertEquals("Ayça" to "Jc", state()!!.player.name to state(forDog = true)!!.player.name)
         assertNull("unclaimed phone", state(me = null))
         assertNull("an undone log can't be undone again", state(undo = "8")!!.undo)
     }
 
+    /** Stands in for a profile photo, not square on purpose. */
+    private val photo = Bitmap.createBitmap(512, 640, Bitmap.Config.ARGB_8888).also {
+        val canvas = Canvas(it)
+        canvas.drawColor(0xFF7FB7D6.toInt())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawCircle(256f, 640f, 230f, paint.apply { color = 0xFF33506B.toInt() })
+        canvas.drawCircle(256f, 300f, 130f, paint.apply { color = 0xFFE8B48C.toInt() })
+    }
+
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun shot(name: String, size: DpSize, state: WidgetState?, night: Boolean = false) = runBlocking<Unit> {
+    private fun shot(name: String, size: DpSize, state: WidgetState?, night: Boolean = false, photos: Map<String, Bitmap> = emptyMap()) = runBlocking<Unit> {
         if (night) RuntimeEnvironment.setQualifiers("+night")
-        val views = GlanceRemoteViews().compose(context, size) { WidgetContent(state) }.remoteViews
+        val views = GlanceRemoteViews().compose(context, size) { WidgetContent(state, photos) }.remoteViews
+        draw(name, views.apply(context, FrameLayout(context)), size)
+    }
+
+    private fun draw(name: String, view: View, size: DpSize) {
         val density = context.resources.displayMetrics.density
         val (w, h) = (size.width.value * density).toInt() to (size.height.value * density).toInt()
         val parent = FrameLayout(context)
-        val view = views.apply(context, parent)
         parent.addView(view, FrameLayout.LayoutParams(w, h))
         parent.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         parent.layout(0, 0, w, h)
@@ -77,11 +96,53 @@ class WidgetTest {
         File("build/shots/widget-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun flat() { shot("flat", DpSize(220.dp, 60.dp), state()); shot("flat-undo", DpSize(220.dp, 60.dp), state(undo = "1")) }
-    @Test fun square() { shot("square", DpSize(220.dp, 130.dp), state(forDog = true)); shot("square-undo", DpSize(220.dp, 130.dp), state(undo = "1")) }
-    @Test fun tall() = shot("tall", DpSize(260.dp, 240.dp), state())
-    @Test fun tallNight() = shot("tall-night", DpSize(260.dp, 240.dp), state(), night = true)
-    @Test fun unclaimed() = shot("unclaimed", DpSize(220.dp, 130.dp), null)
+    private val flat = DpSize(130.dp, 56.dp)
+    private val strip = DpSize(220.dp, 60.dp)
+    private val small = DpSize(150.dp, 150.dp)
+    private val wide = DpSize(220.dp, 130.dp)
+    private val tall = DpSize(260.dp, 240.dp)
+    private val withPhoto = mapOf("b" to photo)
+
+    @Test fun oneRow() {
+        shot("flat", flat, state(), photos = withPhoto)
+        shot("strip", strip, state(), photos = withPhoto)
+        shot("strip-tie", strip, state(logs = tied))
+        shot("strip-undo", strip, state(undo = "1"))
+    }
+    @Test fun small() {
+        shot("small", small, state(), photos = withPhoto)
+        shot("small-smallest", SicmatikWidget.Small, state(forDog = true))
+        shot("small-undo", small, state(undo = "1"))
+    }
+    @Test fun wide() {
+        shot("wide", wide, state(), photos = withPhoto)
+        shot("wide-dog", wide, state(forDog = true, logs = List(9) { log("$it", "jc", LogType.Piss, 1) }))
+        shot("wide-smallest", SicmatikWidget.Wide, state(), photos = withPhoto)
+        shot("wide-tie", wide, state(logs = tied), photos = withPhoto)
+        shot("wide-empty", wide, state(logs = emptyList()))
+        shot("wide-undo", wide, state(undo = "1"), photos = withPhoto)
+        val long = state().let { s -> s!!.copy(player = s.player.copy(name = "Ghassan"), standings = s.standings.map { it.copy(player = it.player.copy(name = "Ghassan"), pisses = it.pisses + 110) }) }
+        shot("wide-long-name", wide, long)
+        shot("wide-longer-name", wide, long.copy(standings = long.standings.map { it.copy(player = it.player.copy(name = "Alexander the Great")) }))
+        shot("wide-big", DpSize(300.dp, 200.dp), state(), photos = withPhoto)
+    }
+    @Test fun tall() {
+        shot("tall", tall, state(), photos = withPhoto)
+        shot("tall-smallest", SicmatikWidget.Tall, state())
+        shot("tall-tie", tall, state(logs = tied), photos = withPhoto)
+        shot("tall-smallest-tie", SicmatikWidget.Tall, state(logs = tied), photos = withPhoto)
+        shot("tall-everyone", tall, state(logs = players.map { log(it.id, it.id, LogType.Shit, 1) }), photos = withPhoto)
+        shot("tall-undo", tall, state(undo = "1"), photos = withPhoto)
+    }
+    @Test fun night() {
+        shot("wide-night", wide, state(), night = true, photos = withPhoto)
+        shot("tall-night", tall, state(), night = true, photos = withPhoto)
+    }
+    @Test fun unclaimed() = shot("unclaimed", wide, null)
+    @Test fun preview() {
+        val view = LayoutInflater.from(context).inflate(R.layout.widget_preview, FrameLayout(context), false)
+        draw("preview", view, wide)
+    }
 
     private val shown get() = context.getSystemService(NotificationManager::class.java).activeNotifications
         .associate { it.tag to it.notification.run { extras.getString("android.title") to extras.getCharSequence("android.text").toString() } }

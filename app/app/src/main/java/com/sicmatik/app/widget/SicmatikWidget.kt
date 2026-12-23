@@ -1,11 +1,16 @@
 package com.sicmatik.app.widget
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +38,7 @@ import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
@@ -53,10 +59,6 @@ import com.sicmatik.app.SicmatikApp
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
-import com.sicmatik.app.domain.Standing
-import com.sicmatik.app.ui.components.inkOn
-import java.time.ZoneId
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -68,31 +70,44 @@ class SicmatikWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget = SicmatikWidget()
 }
 
-/** Two buttons with today's counts. Taller sizes add who it logs for, and this week's standings. */
+/** Who is on the throne this week, next to two buttons for logging. The tall size adds everyone else. */
 class SicmatikWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(Flat, Square, Tall))
+    override val sizeMode = SizeMode.Responsive(setOf(Flat, Strip, Small, Wide, Tall))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val repository = context.repository
+        val app = context.applicationContext as SicmatikApp
+        val repository = app.repository
         repository.awaitReady()
+        // Photos already on the phone are there from the first frame. New ones follow once downloaded.
+        val saved = loadPhotos(currentState(repository)) { app.photos.saved(it) }
         provideContent {
             val state by widgetStates(repository).collectAsState(currentState(repository))
-            WidgetContent(state)
+            val photos by produceState(saved, state?.standings?.map { it.player.photo }?.toSet()) {
+                value = loadPhotos(state) { app.photos.load(it) }
+            }
+            WidgetContent(state, photos)
         }
     }
 
     companion object {
         val Flat = DpSize(110.dp, 48.dp)
-        val Square = DpSize(110.dp, 104.dp)
+        val Strip = DpSize(180.dp, 48.dp)
+        val Small = DpSize(110.dp, 130.dp)
+        val Wide = DpSize(180.dp, 104.dp)
         val Tall = DpSize(180.dp, 210.dp)
     }
+}
+
+/** By player, without the players who have no photo. */
+private suspend fun loadPhotos(state: WidgetState?, load: suspend (Player) -> ImageBitmap?): Map<String, Bitmap> = buildMap {
+    for (s in state?.standings.orEmpty()) load(s.player)?.let { put(s.player.id, it.asAndroidBitmap()) }
 }
 
 private val Context.repository get() = (applicationContext as SicmatikApp).repository
 
 private fun currentState(r: Repository) = WidgetState.of(
     r.players.value, r.logs.value.values, r.me.value, r.widgetForDog.value, r.widgetUndo.value,
-    System.currentTimeMillis(), ZoneId.systemDefault(),
+    System.currentTimeMillis(),
 )
 
 private fun widgetStates(r: Repository): Flow<WidgetState?> =
@@ -117,126 +132,194 @@ private val OnShit = ColorProvider(Color(0xFFFFF4DF), Color(0xFFFFF4DF))
 private val OnPiss = ColorProvider(Color(0xFF43281A), Color(0xFF43281A))
 
 @Composable
-internal fun WidgetContent(state: WidgetState?) {
-    val context = LocalContext.current
+internal fun WidgetContent(state: WidgetState?, photos: Map<String, Bitmap> = emptyMap()) {
     val size = LocalSize.current
+    val wide = size.width >= SicmatikWidget.Wide.width
     Box(
         GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_background)).padding(10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (state == null) {
-            Box(GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>()), contentAlignment = Alignment.Center) {
-                Text(context.getString(R.string.widget_open), style = TextStyle(Ink, 16.sp, FontWeight.Bold))
+        when {
+            state == null -> Box(GlanceModifier.fillMaxSize().clickable(openApp()), contentAlignment = Alignment.Center) {
+                Text(LocalContext.current.getString(R.string.widget_open), style = TextStyle(Ink, 16.sp, FontWeight.Bold))
             }
-            return@Box
-        }
-        Column(GlanceModifier.fillMaxSize()) {
-            val roomForHeader = size.height >= SicmatikWidget.Square.height
-            if (roomForHeader) {
-                if (state.undo != null) UndoBar(state.undo.type, GlanceModifier.fillMaxWidth().height(36.dp)) else Header(state)
-                Spacer(GlanceModifier.height(8.dp))
-            }
-            if (size.height >= SicmatikWidget.Tall.height) {
-                Standings(state.standings, state.player.id)
-                Spacer(GlanceModifier.height(8.dp))
-            }
-            if (!roomForHeader && state.undo != null) {
-                UndoBar(state.undo.type, GlanceModifier.fillMaxSize())
-            } else {
-                Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                    LogButton(LogType.Shit, state.shitsToday, state, GlanceModifier.defaultWeight())
-                    Spacer(GlanceModifier.width(8.dp))
-                    LogButton(LogType.Piss, state.pissesToday, state, GlanceModifier.defaultWeight())
-                }
-            }
+            size.height < (if (wide) SicmatikWidget.Wide else SicmatikWidget.Small).height -> Flat(state, photos, wide)
+            !wide -> Small(state, photos)
+            size.height < SicmatikWidget.Tall.height -> Wide(state, photos)
+            else -> Tall(state, photos)
         }
     }
 }
 
+/** One row high. */
 @Composable
-private fun Header(state: WidgetState) {
-    val context = LocalContext.current
-    Row(GlanceModifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            GlanceModifier.defaultWeight().height(36.dp)
-                .clickable(actionRunCallback<SwitchPlayer>())
-                .semantics { contentDescription = context.getString(R.string.widget_switch, state.player.name) },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Face(state.player, 28)
-            Spacer(GlanceModifier.width(7.dp))
-            Text(state.player.name, style = TextStyle(Ink, 16.sp, FontWeight.Bold), maxLines = 1)
-            Spacer(GlanceModifier.width(4.dp))
-            Image(ImageProvider(R.drawable.ic_swap), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(Faint))
-        }
-        Text(
-            context.getString(R.string.widget_today), style = TextStyle(Faint, 13.sp, FontWeight.Medium), maxLines = 1,
-            modifier = GlanceModifier.padding(start = 6.dp, end = 4.dp).clickable(actionStartActivity<MainActivity>()),
-        )
-    }
-}
-
-@Composable
-private fun Face(player: Player, size: Int) {
-    if (player.isDog) {
-        Image(ImageProvider(R.drawable.ic_dog), null, GlanceModifier.size(size.dp))
+private fun Flat(state: WidgetState, photos: Map<String, Bitmap>, wide: Boolean) {
+    if (state.undo != null) {
+        UndoBar(state.undo.type, GlanceModifier.fillMaxSize())
         return
     }
-    val color = Color(player.color)
-    val ink = inkOn(color)
-    Box(contentAlignment = Alignment.Center) {
-        Image(
-            ImageProvider(R.drawable.widget_dot), null, GlanceModifier.size(size.dp),
-            colorFilter = ColorFilter.tint(ColorProvider(color, color)),
-        )
-        Text(
-            player.name.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "?" },
-            style = TextStyle(ColorProvider(ink, ink), (size * 0.55f).sp, FontWeight.Bold),
-        )
+    Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        ThronePicture(state, photos, GlanceModifier.width(if (state.leaders.size > 1) 54.dp else 38.dp).fillMaxHeight())
+        if (wide && state.leaders.isNotEmpty()) {
+            Text("${state.leaders[0].points}", style = TextStyle(Ink, 18.sp, FontWeight.Bold), modifier = GlanceModifier.padding(start = 5.dp))
+        }
+        Spacer(GlanceModifier.width(8.dp))
+        LogButtons(state, GlanceModifier.defaultWeight().fillMaxHeight(), icon = if (wide) 28 else 20)
+    }
+}
+
+/** Two by two. */
+@Composable
+private fun Small(state: WidgetState, photos: Map<String, Bitmap>) {
+    Column(GlanceModifier.fillMaxSize()) {
+        if (state.undo != null) {
+            UndoBar(state.undo.type, GlanceModifier.fillMaxWidth().defaultWeight())
+        } else {
+            Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                ThronePicture(state, photos, GlanceModifier.defaultWeight().fillMaxHeight())
+                Switch(state, photos, showName = false)
+            }
+            ThroneLine(state)
+        }
+        Spacer(GlanceModifier.height(6.dp))
+        LogButtons(state, GlanceModifier.fillMaxWidth().height(38.dp))
+    }
+}
+
+/** The size it starts at: the throne on one half, logging on the other. */
+@Composable
+private fun Wide(state: WidgetState, photos: Map<String, Bitmap>) {
+    Row(GlanceModifier.fillMaxSize()) {
+        Column(GlanceModifier.defaultWeight().fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+            ThronePicture(state, photos, GlanceModifier.fillMaxWidth().defaultWeight())
+            ThroneLine(state)
+        }
+        Spacer(GlanceModifier.width(8.dp))
+        Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
+            if (state.undo != null) UndoBar(state.undo.type, GlanceModifier.fillMaxWidth().height(30.dp))
+            else Switch(state, photos, showName = true, GlanceModifier.fillMaxWidth())
+            Spacer(GlanceModifier.height(6.dp))
+            LogButtons(state, GlanceModifier.fillMaxWidth().defaultWeight())
+        }
+    }
+}
+
+/** With everyone who isn't on the throne lined up below it. */
+@Composable
+private fun Tall(state: WidgetState, photos: Map<String, Bitmap>) {
+    Column(GlanceModifier.fillMaxSize()) {
+        Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.TopEnd) {
+            // Several faces side by side would reach under the switch.
+            val side = if (state.leaders.size > 1) 44.dp else 0.dp
+            ThronePicture(state, photos, GlanceModifier.fillMaxSize().padding(horizontal = side))
+            Switch(state, photos, showName = false)
+        }
+        ThroneLine(state)
+        Spacer(GlanceModifier.height(4.dp))
+        if (state.undo != null) UndoBar(state.undo.type, GlanceModifier.fillMaxWidth().height(30.dp))
+        else if (state.leaders.size < state.standings.size) Others(state, photos)
+        Spacer(GlanceModifier.height(8.dp))
+        LogButtons(state, GlanceModifier.fillMaxWidth().height(56.dp))
     }
 }
 
 @Composable
-private fun Standings(standings: List<Standing>, playerId: String) {
-    Column(GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>())) {
-        for (s in standings) {
-            Row(GlanceModifier.fillMaxWidth().height(23.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Face(s.player, 19)
-                Spacer(GlanceModifier.width(8.dp))
-                val weight = if (s.player.id == playerId) FontWeight.Bold else FontWeight.Medium
-                Text(
-                    s.player.name.ifBlank { LocalContext.current.getString(R.string.free_spot) },
-                    style = TextStyle(Ink, 14.sp, weight), maxLines = 1, modifier = GlanceModifier.defaultWeight(),
-                )
-                if (s.rank == 1 && s.points > 0) {
-                    Image(ImageProvider(R.drawable.ic_crown), LocalContext.current.getString(R.string.leader), GlanceModifier.size(16.dp))
-                    Spacer(GlanceModifier.width(5.dp))
-                }
-                Text("${s.points}", style = TextStyle(Ink, 14.sp, FontWeight.Bold))
+private fun ThronePicture(state: WidgetState, photos: Map<String, Bitmap>, modifier: GlanceModifier) {
+    val context = LocalContext.current
+    val leaders = state.leaders.map { it.player }
+    val picture = remember(leaders, photos) { Throne.picture(context, leaders, photos) }
+    val names = leaders.joinToString { it.name }.ifEmpty { context.getString(R.string.widget_empty) }
+    Image(ImageProvider(picture), "${context.getString(R.string.leader)}: $names", modifier.clickable(openApp()), contentScale = ContentScale.Fit)
+}
+
+/** "Mert · 29", or "Tied · 29" under several faces. */
+@Composable
+private fun ThroneLine(state: WidgetState) {
+    val leaders = state.leaders
+    Row(
+        GlanceModifier.fillMaxWidth().height(24.dp).clickable(openApp()),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leaders.isEmpty()) {
+            Text(LocalContext.current.getString(R.string.widget_empty), style = TextStyle(Faint, 14.sp, FontWeight.Medium), maxLines = 1)
+        } else {
+            val name = leaders.singleOrNull()?.player?.name?.trim() ?: LocalContext.current.getString(R.string.widget_tied)
+            // Shortened here, because Android would cut off the points instead.
+            val short = if (name.length > 8) name.take(6).trimEnd() + "…" else name
+            Text("$short · ${leaders[0].points}", style = TextStyle(Ink, 15.sp, FontWeight.Bold), maxLines = 1)
+        }
+    }
+}
+
+/** Who the buttons log for. */
+@Composable
+private fun Switch(state: WidgetState, photos: Map<String, Bitmap>, showName: Boolean, modifier: GlanceModifier = GlanceModifier) {
+    val context = LocalContext.current
+    Row(
+        modifier.height(30.dp)
+            .clickable(actionRunCallback<SwitchPlayer>())
+            .semantics { contentDescription = context.getString(R.string.widget_switch, state.player.name) },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Face(state.player, photos, if (showName) 22 else 24)
+        if (showName) {
+            Spacer(GlanceModifier.width(5.dp))
+            Text(state.player.name, style = TextStyle(Ink, 13.sp, FontWeight.Bold), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+        }
+        Spacer(GlanceModifier.width(3.dp))
+        Image(ImageProvider(R.drawable.ic_swap), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(Faint))
+    }
+}
+
+@Composable
+private fun Face(player: Player, photos: Map<String, Bitmap>, size: Int) {
+    val context = LocalContext.current
+    val picture = remember(player, photos[player.id]) { Throne.face(context, player, photos[player.id], size * 3) }
+    Image(ImageProvider(picture), null, GlanceModifier.size(size.dp))
+}
+
+@Composable
+private fun Others(state: WidgetState, photos: Map<String, Bitmap>) {
+    val context = LocalContext.current
+    Row(GlanceModifier.fillMaxWidth().height(30.dp).clickable(openApp())) {
+        for (s in state.standings - state.leaders.toSet()) {
+            Row(
+                GlanceModifier.defaultWeight().fillMaxHeight()
+                    .semantics { contentDescription = "${s.player.name.ifBlank { context.getString(R.string.free_spot) }}: ${s.points}" },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Face(s.player, photos, 22)
+                Spacer(GlanceModifier.width(5.dp))
+                Text("${s.points}", style = TextStyle(Ink, 15.sp, if (s.player.id == state.player.id) FontWeight.Bold else FontWeight.Medium))
             }
         }
     }
 }
 
 @Composable
-private fun LogButton(type: LogType, count: Int, state: WidgetState, modifier: GlanceModifier) {
-    val context = LocalContext.current
+private fun LogButtons(state: WidgetState, modifier: GlanceModifier, icon: Int = 28) {
+    Row(modifier) {
+        LogButton(LogType.Shit, state, icon, GlanceModifier.defaultWeight())
+        Spacer(GlanceModifier.width(8.dp))
+        LogButton(LogType.Piss, state, icon, GlanceModifier.defaultWeight())
+    }
+}
+
+@Composable
+private fun LogButton(type: LogType, state: WidgetState, icon: Int, modifier: GlanceModifier) {
     val shit = type == LogType.Shit
-    val ink = if (shit) OnShit else OnPiss
-    val label = context.getString(if (shit) R.string.did_shit else R.string.did_piss, state.player.name)
-    Row(
+    val label = LocalContext.current.getString(if (shit) R.string.did_shit else R.string.did_piss, state.player.name)
+    Box(
         modifier.fillMaxHeight()
             .background(ImageProvider(if (shit) R.drawable.widget_shit else R.drawable.widget_piss))
             .clickable(log(type))
-            .semantics { contentDescription = "$label, +${type.points}. ${context.getString(R.string.widget_today)}: $count" },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
+            .semantics { contentDescription = "$label, +${type.points}" },
+        contentAlignment = Alignment.Center,
     ) {
         Image(
             ImageProvider(if (shit) R.drawable.ic_poop_solid else R.drawable.ic_drop_solid), null,
-            GlanceModifier.size(28.dp), colorFilter = ColorFilter.tint(ink),
+            GlanceModifier.size(icon.dp).padding(bottom = 2.dp), colorFilter = ColorFilter.tint(if (shit) OnShit else OnPiss),
         )
-        Spacer(GlanceModifier.width(7.dp))
-        Text("$count", style = TextStyle(ink, 24.sp, FontWeight.Bold))
     }
 }
 
@@ -246,9 +329,11 @@ private fun UndoBar(type: LogType, modifier: GlanceModifier) {
         modifier.background(ImageProvider(R.drawable.widget_undo)).clickable(actionRunCallback<Undo>()),
         contentAlignment = Alignment.Center,
     ) {
-        Text(LocalContext.current.getString(R.string.widget_undo, type.points), style = TextStyle(Ink, 15.sp, FontWeight.Bold), maxLines = 1)
+        Text(LocalContext.current.getString(R.string.widget_undo, type.points), style = TextStyle(Ink, 14.sp, FontWeight.Bold), maxLines = 1)
     }
 }
+
+private fun openApp(): Action = actionStartActivity<MainActivity>()
 
 private val TypeKey = ActionParameters.Key<String>("type")
 

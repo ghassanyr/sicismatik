@@ -93,9 +93,10 @@
     <string name="notifications_off">Bildirimler telefonun ayarlarından kapatılmış.</string>
     <string name="open_settings">Ayarları aç</string>
     <string name="add_widget">Ana ekrana widget ekle</string>
-    <string name="widget_about">Uygulamayı açmadan kayıt gir</string>
+    <string name="widget_about">Tahtta kim var gör, uygulamayı açmadan kayıt gir</string>
     <string name="widget_open">Başlamak için dokun</string>
-    <string name="widget_today">Bugün</string>
+    <string name="widget_empty">Taht boş</string>
+    <string name="widget_tied">Berabere</string>
     <string name="widget_switch">Kimin için: %s. Değiştirmek için dokun</string>
     <string name="widget_undo">+%d · Geri al</string>
     <plurals name="days_left">
