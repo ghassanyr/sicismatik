@@ -26,7 +26,8 @@ export function signer(dir, name) {
   return { key: execFileSync("cat", [key], { encoding: "utf8" }), cert: cert_ }
 }
 
-export async function start(port) {
+/** `prepare` can fill the database first, to see what an update makes of it. */
+export async function start(port, prepare) {
   const url = `http://127.0.0.1:${port}`
   const dir = mkdtempSync(join(tmpdir(), "sicmatik-test-"))
   const flags = [`--dir=${dir}`, `--hooksDir=${join(root, "pb_hooks")}`, `--migrationsDir=${join(root, "pb_migrations")}`, "--automigrate=false"]
@@ -69,6 +70,7 @@ export async function start(port) {
   const env = { ...process.env, PUSH_DIR: pushDir, GOOGLE_CLIENT_ID: CLIENT, GOOGLE_CERTS_URL: `${fake}/certs` }
 
   const run = (...args) => execFileSync(BIN, [...args, ...flags], { encoding: "utf8", env })
+  prepare?.(dir)
   run("migrate", "up")
   run("superuser", "upsert", "admin@test.local", "admin-password-1")
 
