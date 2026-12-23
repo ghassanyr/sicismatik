@@ -177,6 +177,7 @@ fun App(repository: Repository, photos: PhotoStore) {
                     },
                     onBecome = { repository.choosePlayer(player.id); close() },
                     onDone = close,
+                    onPoke = if (choosing) null else { { repository.poke(player.id) } },
                     extra = {
                         if (player.id == me) {
                             val prefs by repository.pushPrefs.collectAsStateWithLifecycle()
@@ -184,7 +185,7 @@ fun App(repository: Repository, photos: PhotoStore) {
                             val widgets = remember { GlanceAppWidgetManager(context) }
                             val canPin = remember { AppWidgetManager.getInstance(context)?.isRequestPinAppWidgetSupported == true }
                             PhoneSettings(
-                                prefs, repository::setPushPrefs,
+                                prefs, dogName = players.find { it.isDog }?.name, repository::setPushPrefs,
                                 onAddWidget = if (!canPin) null else {
                                     { scope.launch { widgets.requestPinGlanceAppWidget(SicmatikWidgetReceiver::class.java) } }
                                 },

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Pointing finger, thumb, and three folded fingers. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44,34 H88 A8,8 0 0 1 88,50 H60 A6.500,6.500 0 0 1 64,62 A6.500,6.500 0 0 1 60,73 A6,6 0 0 1 54,84 H34 C18,84 8,74 8,59 C8,47 14,40 22,34 L38,20 C44,15 52,22 48,29 Z" />
+</vector>

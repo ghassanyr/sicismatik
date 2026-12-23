@@ -40,7 +40,35 @@ class ApiException(val status: Int, private val body: JSONObject?) : IOException
 }
 
 /** What this phone wants to be notified about. */
-data class PushPrefs(val logs: Boolean = true, val overtakes: Boolean = true, val results: Boolean = true)
+data class PushPrefs(
+    val logs: Boolean = true,
+    val overtakes: Boolean = true,
+    val results: Boolean = true,
+    val reminders: Boolean = true,
+    /** When nobody has logged the dog for a while. */
+    val dog: Boolean = true,
+    val pokes: Boolean = true,
+) {
+    override fun toString() = listOf(logs, overtakes, results, reminders, dog, pokes).joinToString(",") { if (it) "1" else "0" }
+
+    companion object {
+        /** Switches that didn't exist yet when it was saved are on. */
+        fun parse(saved: String): PushPrefs {
+            val on = saved.split(',').map { it == "1" }
+            fun at(i: Int) = on.getOrElse(i) { true }
+            return PushPrefs(at(0), at(1), at(2), at(3), at(4), at(5))
+        }
+    }
+}
+
+/** What came of poking someone. */
+sealed interface Poke {
+    data object Sent : Poke
+    data class TooSoon(val waitSeconds: Int) : Poke
+
+    /** No phone of theirs takes pokes: switched off, or an older version of the app. */
+    data object Unreachable : Poke
+}
 
 sealed interface LiveEvent {
     /** The connection is up. Anything missed before this needs a normal sync. */
@@ -96,7 +124,17 @@ class Api(
     suspend fun registerDevice(token: String, playerId: String, wants: PushPrefs) {
         val body = JSONObject().put("token", token).put("player", playerId)
             .put("logs", wants.logs).put("overtakes", wants.overtakes).put("results", wants.results)
+            .put("reminders", wants.reminders).put("dog", wants.dog).put("pokes", wants.pokes)
         call { post("sicmatik/device", body) }
+    }
+
+    suspend fun poke(from: String, to: String): Poke {
+        val answer = call { post("sicmatik/poke", JSONObject().put("from", from).put("to", to)) }
+        return when (answer.getString("result")) {
+            "sent" -> Poke.Sent
+            "soon" -> Poke.TooSoon(answer.getInt("wait"))
+            else -> Poke.Unreachable
+        }
     }
 
     suspend fun photo(playerId: String, fileName: String): ByteArray = withContext(Dispatchers.IO) {

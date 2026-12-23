@@ -3,6 +3,7 @@ package com.sicmatik.app
 import androidx.test.core.app.ApplicationProvider
 import com.sicmatik.app.data.Api
 import com.sicmatik.app.data.LocalDb
+import com.sicmatik.app.data.Poke
 import com.sicmatik.app.data.PushPrefs
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.domain.LogType
@@ -160,12 +161,24 @@ class SyncTest {
         assertTrue(a.repo.sync())
         assertEquals("nobody chosen yet", emptyList<String>(), server.devices())
         a.repo.choosePlayer(a.repo.players.value.first().id); a.repo.sync()
-        assertEquals(listOf("phone-a 111"), server.devices())
+        assertEquals(listOf("phone-a 111111"), server.devices())
         server.stop()
         a.repo.setPushPrefs(PushPrefs(logs = false)); assertFalse(a.repo.sync())
         server.start()
         assertTrue(a.repo.sync())
-        assertEquals("caught up after being offline", listOf("phone-a 011"), server.devices())
+        assertEquals("caught up after being offline", listOf("phone-a 011111"), server.devices())
+    }
+
+    @Test fun `switches saved by an older version are kept, and the new ones are on`() {
+        assertEquals(PushPrefs(overtakes = false), PushPrefs.parse("1,0,1"))
+        assertEquals(PushPrefs(logs = false, dog = false), PushPrefs.parse(PushPrefs(logs = false, dog = false).toString()))
+    }
+
+    @Test fun `poking a friend who has no phone yet says so`() = check {
+        val a = Phone(); a.repo.sync()
+        val (me, friend) = a.repo.players.value
+        a.repo.choosePlayer(me.id)
+        assertEquals(Poke.Unreachable, a.repo.poke(friend.id))
     }
 
     @Test fun `the live connection comes back after the server was away`() = check {

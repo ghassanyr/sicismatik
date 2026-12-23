@@ -44,7 +44,7 @@ import com.sicmatik.app.ui.theme.palette
 
 /** The part of your own profile that is about this phone, not about you. */
 @Composable
-fun PhoneSettings(prefs: PushPrefs, onPrefs: (PushPrefs) -> Unit, onAddWidget: (() -> Unit)?) {
+fun PhoneSettings(prefs: PushPrefs, dogName: String?, onPrefs: (PushPrefs) -> Unit, onAddWidget: (() -> Unit)?) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
@@ -59,6 +59,15 @@ fun PhoneSettings(prefs: PushPrefs, onPrefs: (PushPrefs) -> Unit, onAddWidget: (
                     Switch(stringResource(R.string.channel_logs), prefs.logs) { onPrefs(prefs.copy(logs = it)) }
                     Switch(stringResource(R.string.channel_overtakes), prefs.overtakes) { onPrefs(prefs.copy(overtakes = it)) }
                     Switch(stringResource(R.string.channel_results), prefs.results) { onPrefs(prefs.copy(results = it)) }
+                    Switch(stringResource(R.string.channel_pokes), prefs.pokes) { onPrefs(prefs.copy(pokes = it)) }
+                    Switch(stringResource(R.string.channel_reminders), prefs.reminders, stringResource(R.string.reminders_hint)) {
+                        onPrefs(prefs.copy(reminders = it))
+                    }
+                    if (!dogName.isNullOrBlank()) {
+                        Switch(stringResource(R.string.dog_walk, dogName), prefs.dog, stringResource(R.string.dog_walk_hint)) {
+                            onPrefs(prefs.copy(dog = it))
+                        }
+                    }
                 } else {
                     Text(
                         stringResource(R.string.notifications_off), style = MaterialTheme.typography.bodyMedium, color = palette.faint,
@@ -79,7 +88,7 @@ fun PhoneSettings(prefs: PushPrefs, onPrefs: (PushPrefs) -> Unit, onAddWidget: (
 }
 
 @Composable
-private fun Switch(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+private fun Switch(label: String, on: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
     val haptics = rememberHaptics()
     val at by animateFloatAsState(if (on) 1f else 0f, Motion.bouncy(), label = "switch")
     val track by animateColorAsState(if (on) palette.piss else palette.line, label = "track")
@@ -90,7 +99,10 @@ private fun Switch(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
             .heightIn(min = 50.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = palette.text, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f).padding(vertical = if (hint != null) 5.dp else 0.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = palette.text)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodyMedium, color = palette.faint)
+        }
         Box(Modifier.size(56.dp, 34.dp).clip(PillShape).background(track).padding(4.dp)) {
             Box(
                 Modifier.size(26.dp)

@@ -37,6 +37,10 @@
         </service>
 
         <receiver
+            android:name=".push.NotificationActions"
+            android:exported="false" />
+
+        <receiver
             android:name=".widget.SicmatikWidgetReceiver"
             android:exported="true"
             android:label="@string/app_name">

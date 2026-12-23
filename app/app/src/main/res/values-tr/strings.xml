@@ -86,6 +86,32 @@
     <string name="channel_logs">Arkadaşların kayıtları</string>
     <string name="channel_overtakes">Biri seni geçince</string>
     <string name="channel_results">Haftanın sonuçları</string>
+    <string name="channel_reminders">Hatırlatmalar</string>
+    <string name="channel_dog">Köpek yürüyüşü</string>
+    <string name="channel_pokes">Dürtmeler</string>
+    <string name="reminders_hint">Günde en fazla bir kez, gece asla</string>
+    <string name="dog_walk">%s için yürüyüş</string>
+    <string name="dog_walk_hint">8 saat kayıt girilmezse</string>
+    <string name="push_poked">%s seni dürttü</string>
+    <string name="push_poked_text">Bugün sıçtın mı?</string>
+    <string name="push_poked_again">Bir tane daha yok mu?</string>
+    <string name="remind_forgot">Kaydetmeyi mi unuttun?</string>
+    <string name="remind_forgot_text">Normalde bu saate kadar sıçmış olurdun.</string>
+    <string name="remind_streak_text">Tek bir bok onu kurtarır.</string>
+    <string name="remind_empty">Bugün hiç kayıt yok</string>
+    <string name="remind_empty_text">Bir damla bile mi yok, yoksa unuttun mu?</string>
+    <string name="remind_week">Haftanın bitmesine %s</string>
+    <string name="remind_chase">%2$s senden %1$s önde.</string>
+    <string name="remind_tied">%s ile berabersin. Bir çiş yeter.</string>
+    <string name="remind_defend">Tahttasın ama %2$s sadece %1$s geride.</string>
+    <string name="remind_dog">%s dışarı çıktı mı?</string>
+    <string name="remind_dog_shit">Son bok: %s</string>
+    <string name="remind_dog_piss">Son çiş: %s</string>
+    <string name="poke">Dürt</string>
+    <string name="poked">Dürtüldü!</string>
+    <string name="poke_soon">%s sonra tekrar dürtebilirsin.</string>
+    <string name="poke_unreachable">%s dürtülemiyor. En yeni sürüm ve açık dürtme bildirimleri gerekiyor.</string>
+    <string name="poke_failed">Dürtülemedi. İnternetini kontrol edip tekrar dene.</string>
     <string name="push_passed">Seni geçti!</string>
     <string name="push_winner">Haftanın kazananı: %s</string>
     <string name="push_crowns">%1$s · Bok tacı: %2$s · Çiş tacı: %3$s</string>
@@ -118,5 +144,25 @@
     <plurals name="points_short">
         <item quantity="one">%d puan</item>
         <item quantity="other">%d puan</item>
+    </plurals>
+    <plurals name="hours">
+        <item quantity="one">%d saat</item>
+        <item quantity="other">%d saat</item>
+    </plurals>
+    <plurals name="minutes_long">
+        <item quantity="one">%d dakika</item>
+        <item quantity="other">%d dakika</item>
+    </plurals>
+    <plurals name="remind_streak">
+        <item quantity="one">%1$d günlük serin %2$s sonra ölüyor</item>
+        <item quantity="other">%1$d günlük serin %2$s sonra ölüyor</item>
+    </plurals>
+    <plurals name="remind_streak_ends">
+        <item quantity="one">%d günlük serin gece yarısı bitiyor.</item>
+        <item quantity="other">%d günlük serin gece yarısı bitiyor.</item>
+    </plurals>
+    <plurals name="remind_chase_shits">
+        <item quantity="one">Tek bir bok tahtı alır.</item>
+        <item quantity="other">%d bok tahtı alır.</item>
     </plurals>
 </resources>

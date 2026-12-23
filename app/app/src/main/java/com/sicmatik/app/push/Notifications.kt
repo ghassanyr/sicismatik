@@ -10,7 +10,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.sicmatik.app.MainActivity
 import com.sicmatik.app.R
+import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogType
+import com.sicmatik.app.domain.Player
+import com.sicmatik.app.domain.Reminders
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -21,31 +24,107 @@ object Notifications {
     private const val LOGS = "logs"
     private const val OVERTAKES = "overtakes"
     private const val RESULTS = "results"
+    private const val REMINDERS = "reminders"
+    const val DOG = "dog"
+    private const val POKES = "pokes"
     private const val ID = 1 // the tag tells notifications apart
+    private const val UNDO_MILLIS = 15_000L
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannels(
-            listOf(LOGS to R.string.channel_logs, OVERTAKES to R.string.channel_overtakes, RESULTS to R.string.channel_results)
+            listOf(
+                LOGS to R.string.channel_logs, OVERTAKES to R.string.channel_overtakes, RESULTS to R.string.channel_results,
+                REMINDERS to R.string.channel_reminders, DOG to R.string.channel_dog, POKES to R.string.channel_pokes,
+            )
                 .map { (id, name) -> NotificationChannel(id, context.getString(name), NotificationManager.IMPORTANCE_DEFAULT) },
         )
     }
 
-    fun show(context: Context, data: Map<String, String>) {
+    /** [shatToday] is about whoever owns this phone. */
+    fun show(context: Context, data: Map<String, String>, shatToday: Boolean = false, now: Long = System.currentTimeMillis()) {
         when (data["event"]) {
             "log" -> logged(context, data)
             "results" -> results(context, data)
+            "reminder" -> reminder(context, data, now)
+            "dog" -> dog(context, data, now)
+            "poke" -> post(
+                context, tag = POKES, channel = POKES,
+                title = context.getString(R.string.push_poked, data["name"].orEmpty()),
+                text = context.getString(if (shatToday) R.string.push_poked_again else R.string.push_poked_text),
+                at = now, silent = data["silent"] == "1", actions = logActions(context, POKES),
+            )
         }
     }
 
     fun remove(context: Context, logId: String) = NotificationManagerCompat.from(context).cancel(logId, ID)
 
+    /** You are in the app now, so these have done their job. */
+    fun clearReminders(context: Context) = listOf(REMINDERS, DOG, POKES).forEach { remove(context, it) }
+
+    /** Takes the place of the notification whose button was used. */
+    fun showLogged(context: Context, tag: String, player: Player, entry: LogEntry) = post(
+        context, tag, channel = tag,
+        title = context.getString(if (entry.type == LogType.Shit) R.string.did_shit else R.string.did_piss, player.name),
+        text = "+" + context.resources.getQuantityString(R.plurals.points_short, entry.type.points, entry.type.points),
+        at = entry.at, silent = true, timeout = UNDO_MILLIS,
+        actions = listOf(context.getString(R.string.undo) to NotificationActions.undo(context, tag, entry.id)),
+    )
+
+    private fun logActions(context: Context, tag: String) = listOf(
+        context.getString(R.string.i_shit) to NotificationActions.log(context, tag, LogType.Shit, null),
+        context.getString(R.string.i_pissed) to NotificationActions.log(context, tag, LogType.Piss, null),
+    )
+
+    private fun reminder(context: Context, data: Map<String, String>, now: Long) {
+        val r = context.resources
+        fun number(key: String) = data[key]?.toIntOrNull() ?: 0
+        val (streak, gap, shits) = Triple(number("streak"), number("gap"), number("shits"))
+        val rival = data["rival"].orEmpty()
+        val hours = Reminders.hoursLeft(now).let { r.getQuantityString(R.plurals.hours, it, it) }
+        val points = r.getQuantityString(R.plurals.points_short, gap, gap)
+        val (title, text) = when (data["kind"]) {
+            "forgot" -> context.getString(R.string.remind_forgot) to listOfNotNull(
+                context.getString(R.string.remind_forgot_text),
+                r.getQuantityString(R.plurals.remind_streak_ends, streak, streak).takeIf { streak >= 2 },
+            ).joinToString(" ")
+            "streak" -> r.getQuantityString(R.plurals.remind_streak, streak, streak, hours) to context.getString(R.string.remind_streak_text)
+            "empty" -> context.getString(R.string.remind_empty) to context.getString(R.string.remind_empty_text)
+            "chase" -> context.getString(R.string.remind_week, hours) to
+                context.getString(R.string.remind_chase, points, rival) + " " + r.getQuantityString(R.plurals.remind_chase_shits, shits, shits)
+            "tied" -> context.getString(R.string.remind_week, hours) to context.getString(R.string.remind_tied, rival)
+            "defend" -> context.getString(R.string.remind_week, hours) to context.getString(R.string.remind_defend, points, rival)
+            else -> return
+        }
+        post(context, REMINDERS, REMINDERS, title, text, now, actions = logActions(context, REMINDERS))
+    }
+
+    private fun dog(context: Context, data: Map<String, String>, now: Long) {
+        val name = data["name"].orEmpty()
+        val player = data["player"] ?: return
+        val at = data["at"]?.toLongOrNull() ?: return
+        val zone = ZoneId.systemDefault()
+        val day = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+        val yesterday = day != Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val time = if (yesterday) "${context.getString(R.string.yesterday)} ${clock(context, at)}" else clock(context, at)
+        post(
+            context, DOG, DOG,
+            title = context.getString(R.string.remind_dog, name),
+            text = context.getString(if (data["type"] == LogType.Shit.wire) R.string.remind_dog_shit else R.string.remind_dog_piss, time),
+            at = now,
+            actions = listOf(LogType.Shit to R.string.did_shit, LogType.Piss to R.string.did_piss)
+                .map { (type, label) -> context.getString(label, name) to NotificationActions.log(context, DOG, type, player) },
+        )
+    }
+
+    private fun clock(context: Context, at: Long): String = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+        .withLocale(context.resources.configuration.locales[0])
+        .format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+
     private fun logged(context: Context, data: Map<String, String>) {
         val type = LogType.of(data["type"].orEmpty())
         val at = data["at"]?.toLongOrNull() ?: return
-        val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-            .withLocale(context.resources.configuration.locales[0])
-            .format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+        val time = clock(context, at)
         val passed = data["overtaken"] == "1"
         post(
             context, tag = data["log"] ?: return, channel = if (passed) OVERTAKES else LOGS,
@@ -69,7 +148,10 @@ object Notifications {
     }
 
     @SuppressLint("MissingPermission") // checked by areNotificationsEnabled
-    private fun post(context: Context, tag: String, channel: String, title: String, text: String, at: Long) {
+    private fun post(
+        context: Context, tag: String, channel: String, title: String, text: String, at: Long,
+        silent: Boolean = false, timeout: Long = 0, actions: List<Pair<String, PendingIntent>> = emptyList(),
+    ) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         val open = PendingIntent.getActivity(
@@ -88,6 +170,11 @@ object Notifications {
                 .setShowWhen(true)
                 .setAutoCancel(true)
                 .setContentIntent(open)
+                .setSilent(silent)
+                .apply {
+                    if (timeout > 0) setTimeoutAfter(timeout)
+                    for ((label, action) in actions) addAction(0, label, action)
+                }
                 .build(),
         )
     }

@@ -87,6 +87,32 @@
     <string name="channel_logs">Friends\' logs</string>
     <string name="channel_overtakes">When someone passes you</string>
     <string name="channel_results">Weekly results</string>
+    <string name="channel_reminders">Reminders</string>
+    <string name="channel_dog">Dog walks</string>
+    <string name="channel_pokes">Pokes</string>
+    <string name="reminders_hint">At most one a day, never at night</string>
+    <string name="dog_walk">%s\'s walks</string>
+    <string name="dog_walk_hint">After 8 hours without a log</string>
+    <string name="push_poked">%s poked you</string>
+    <string name="push_poked_text">Have you shat today?</string>
+    <string name="push_poked_again">Got another one in you?</string>
+    <string name="remind_forgot">Forgot to log it?</string>
+    <string name="remind_forgot_text">You\'ve usually shat by now.</string>
+    <string name="remind_streak_text">One shit saves it.</string>
+    <string name="remind_empty">Nothing logged today</string>
+    <string name="remind_empty_text">Not even a drop, or did you forget?</string>
+    <string name="remind_week">%s left this week</string>
+    <string name="remind_chase">You\'re %1$s behind %2$s.</string>
+    <string name="remind_tied">You\'re tied with %s. One piss wins it.</string>
+    <string name="remind_defend">You\'re on the throne, only %1$s ahead of %2$s.</string>
+    <string name="remind_dog">Has %s been out?</string>
+    <string name="remind_dog_shit">Last shit: %s</string>
+    <string name="remind_dog_piss">Last piss: %s</string>
+    <string name="poke">Poke</string>
+    <string name="poked">Poked!</string>
+    <string name="poke_soon">You can poke again in %s.</string>
+    <string name="poke_unreachable">%s can\'t be poked. They need the newest version, with pokes switched on.</string>
+    <string name="poke_failed">Couldn\'t poke. Check your internet and try again.</string>
     <string name="push_passed">They passed you!</string>
     <string name="push_winner">This week\'s winner: %s</string>
     <string name="push_crowns">%1$s · Shit crown: %2$s · Piss crown: %3$s</string>
@@ -119,5 +145,25 @@
     <plurals name="points_short">
         <item quantity="one">%d point</item>
         <item quantity="other">%d points</item>
+    </plurals>
+    <plurals name="hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="minutes_long">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="remind_streak">
+        <item quantity="one">Your %1$d-day streak dies in %2$s</item>
+        <item quantity="other">Your %1$d-day streak dies in %2$s</item>
+    </plurals>
+    <plurals name="remind_streak_ends">
+        <item quantity="one">Your %d-day streak ends at midnight.</item>
+        <item quantity="other">Your %d-day streak ends at midnight.</item>
+    </plurals>
+    <plurals name="remind_chase_shits">
+        <item quantity="one">One shit takes the throne.</item>
+        <item quantity="other">%d shits take the throne.</item>
     </plurals>
 </resources>

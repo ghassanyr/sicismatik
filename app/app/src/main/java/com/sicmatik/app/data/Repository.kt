@@ -78,7 +78,7 @@ class Repository(
             _logs.value = db.logs().associateBy { it.id }
             _reactions.value = db.reactions().associateBy { it.id }
             _me.value = db["me"]
-            db["push_prefs"]?.split(',')?.let { (l, o, r) -> _pushPrefs.value = PushPrefs(l == "1", o == "1", r == "1") }
+            db["push_prefs"]?.let { _pushPrefs.value = PushPrefs.parse(it) }
             _widgetForDog.value = db["widget_dog"] == "1"
             _ready.value = true
             loaded.complete(Unit)
@@ -103,9 +103,7 @@ class Repository(
     fun setPushPrefs(prefs: PushPrefs) {
         _pushPrefs.value = prefs
         scope.launch {
-            withContext(disk) {
-                db["push_prefs"] = listOf(prefs.logs, prefs.overtakes, prefs.results).joinToString(",") { if (it) "1" else "0" }
-            }
+            withContext(disk) { db["push_prefs"] = prefs.toString() }
             sync()
         }
     }
@@ -158,6 +156,9 @@ class Repository(
     suspend fun updatePlayer(id: String, name: String?, photoJpeg: ByteArray?) {
         mergePlayers(listOf(api.updatePlayer(id, name, photoJpeg)))
     }
+
+    /** Needs a connection too. Throws [IOException] when it fails. */
+    suspend fun poke(playerId: String): Poke = api.poke(_me.value.orEmpty(), playerId)
 
     suspend fun photo(playerId: String, fileName: String): ByteArray = api.photo(playerId, fileName)
 

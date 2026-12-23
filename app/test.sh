@@ -22,9 +22,9 @@ if [[ $# -gt 0 ]]; then
   exit
 fi
 
-# Drawing takes the most memory, so those two take turns while the rest runs next to them.
-others=($(cd src/test/java/com/sicmatik/app && ls *Test.kt | sed 's/\.kt$//' | grep -vE '^(Screens|Widget)Test$'))
-drawing() { local ok=0; run ScreensTest || ok=1; run WidgetTest || ok=1; return $ok; }
+# Drawing takes the most memory, so those take turns while the rest runs next to them.
+others=($(cd src/test/java/com/sicmatik/app && ls *Test.kt | sed 's/\.kt$//' | grep -vE '^(Screens|Widget|Reminders)Test$'))
+drawing() { local ok=0; run ScreensTest || ok=1; run WidgetTest RemindersTest || ok=1; return $ok; }
 drawing > build/drawing.log 2>&1 & drawing=$!
 status=0
 run "${others[@]}" || status=1

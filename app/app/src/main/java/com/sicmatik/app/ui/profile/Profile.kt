@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sicmatik.app.R
+import com.sicmatik.app.data.Poke
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.ui.components.Avatar
 import com.sicmatik.app.ui.components.Pill
@@ -116,6 +119,7 @@ fun PlayerSheet(
     onSave: suspend (name: String, photo: ByteArray?) -> Unit,
     onBecome: (() -> Unit)?,
     onDone: () -> Unit,
+    onPoke: (suspend () -> Poke)? = null,
     extra: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -139,8 +143,12 @@ fun PlayerSheet(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 20.dp).navigationBarsPadding().imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        val jab = remember(player.id) { Animatable(0f) }
         Box(
-            Modifier.squishy(label = stringResource(R.string.change_photo)) {
+            Modifier.graphicsLayer {
+                translationX = jab.value * 22.dp.toPx()
+                rotationZ = jab.value * 9f
+            }.squishy(label = stringResource(R.string.change_photo)) {
                 pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
             },
         ) {
@@ -155,6 +163,7 @@ fun PlayerSheet(
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.ic_camera), stringResource(R.string.change_photo), Modifier.size(22.dp), tint = palette.onPiss) }
         }
+        if (onPoke != null && !isMe && !player.isDog && !player.isFree) PokeButton(player, jab, onPoke)
         BasicTextField(
             value = name,
             onValueChange = { name = it.take(NAME_LIMIT) },
@@ -186,7 +195,7 @@ fun PlayerSheet(
                     busy = false
                 }
             },
-            modifier = Modifier.fillMaxWidth(), selected = true, enabled = name.isNotBlank() && !busy,
+            modifier = Modifier.fillMaxWidth(), selected = isMe || onPoke == null, enabled = name.isNotBlank() && !busy,
         ) { Text(stringResource(if (busy) R.string.saving else R.string.save)) }
         if (onBecome != null && !isMe && !player.isDog && !player.isFree) {
             Pill(onBecome, Modifier.fillMaxWidth()) { Text(stringResource(R.string.this_is_me)) }

@@ -11,10 +11,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.sicmatik.app.data.Poke
 import com.sicmatik.app.data.PushPrefs
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
@@ -153,11 +156,34 @@ class ScreensTest {
 
     @Test fun myProfile() = shot("my-profile") {
         Box(Modifier.padding(top = 24.dp)) {
-            PlayerSheet(players[0], true, { _, _ -> }, null, {}) { PhoneSettings(PushPrefs(overtakes = false), {}, {}) }
+            PlayerSheet(players[0], true, { _, _ -> }, null, {}) { PhoneSettings(PushPrefs(overtakes = false), "Jc", {}, {}) }
         }
     }
 
     @Test fun player() = shot("player") {
-        Box(Modifier.padding(top = 24.dp)) { PlayerSheet(players[1], false, { _, _ -> }, {}, {}) }
+        Box(Modifier.padding(top = 24.dp)) { PlayerSheet(players[1], false, { _, _ -> }, {}, {}, { Poke.Sent }) }
+    }
+
+    @Test fun poked() {
+        compose.setContent {
+            SicmatikTheme(true) { Box(Modifier.fillMaxSize().background(palette.background).padding(top = 24.dp)) { PlayerSheet(players[1], false, { _, _ -> }, {}, {}, { Poke.Sent }) } }
+        }
+        compose.onNodeWithText("Dürt").performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithText("Dürtüldü!").assertExists()
+        compose.onRoot().captureRoboImage("build/shots/poked.png")
+    }
+
+    @Test fun poking() {
+        compose.setContent {
+            SicmatikTheme { Box(Modifier.fillMaxSize().background(palette.background).padding(top = 24.dp)) { PlayerSheet(players[1], false, { _, _ -> }, {}, {}, { Poke.TooSoon(9_600) }) } }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Dürt").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        compose.onRoot().captureRoboImage("build/shots/poking-0.png")
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onRoot().captureRoboImage("build/shots/poking-1.png")
+        compose.onNodeWithText("3 saat sonra tekrar dürtebilirsin.").assertExists()
     }
 }

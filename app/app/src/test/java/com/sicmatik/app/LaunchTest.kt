@@ -56,7 +56,7 @@ class LaunchTest {
                 val repository = ApplicationProvider.getApplicationContext<SicmatikApp>().repository
                 compose.waitUntil(10_000) { repository.logs.value.values.singleOrNull()?.rev == 0 }
                 assertEquals("Şükrü", repository.players.value.first().name)
-                assertEquals(listOf("test-phone 111"), server.devices())
+                assertEquals(listOf("test-phone 111111"), server.devices())
             }
         } finally {
             server.destroy()

@@ -18,7 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 open class SicmatikApp : Application(), Configuration.Provider {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val repository: Repository by lazy {
         val settings = getSharedPreferences("session", MODE_PRIVATE)
