@@ -23,12 +23,14 @@ if [[ $which == live ]] && "$here/is-0.6.sh" "$data/data.db"; then
     echo "The live server still has version 0.6. Updating it ends the old app for everyone. If today is the day: SWITCH=yes" >&2
     exit 1
   fi
-  systemctl stop sicmatik
-  backup=/var/backups/sicmatik-0.6-$(date +%Y%m%d-%H%M%S)
-  install -d -m 700 "$backup"
-  cp -a "$data" "$backup/data"
-  cp -a "$app" "$backup/app"
-  cp -a /etc/systemd/system/sicmatik.service /etc/nginx/sites-available/sicmatik "$backup/"
+  systemctl stop "$name"
+  backup=/var/backups/$name-0.6-$(date +%Y%m%d-%H%M%S)
+  install -d -m 700 "$backup.part"
+  cp -a "$data" "$backup.part/data"
+  cp -a "$app" "$backup.part/app"
+  cp -a "/etc/systemd/system/$name.service" "$backup.part/unit"
+  cp -a "/etc/nginx/sites-available/$name" "$backup.part/site"
+  mv "$backup.part" "$backup" # the name without .part means that it is complete
   echo "backup in $backup"
 fi
 
