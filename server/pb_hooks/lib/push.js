@@ -109,14 +109,16 @@ function reachableGroups() {
 
 const playersIn = (group) => $app.findRecordsByFilter("players", "group = {:group} && left_at = ''", "position", 0, 0, { group })
 
-/** What everyone in a group scored in a week, including who has left since. */
+/** What everyone in a group scored in a week, in the order they sit, including who has left since. */
 function scores(group, week) {
   const { stored } = require(`${__hooks}/lib/time.js`)
   const rows = arrayOf(new DynamicModel({ player: "", shits: 0, pisses: 0 }))
   $app.db()
     .newQuery(`
-      SELECT player, SUM(type = 'shit') AS shits, SUM(type = 'piss') AS pisses FROM logs
-      WHERE \`group\` = {:group} AND deleted = FALSE AND at >= {:start} AND at < {:end} GROUP BY player
+      SELECT l.player AS player, SUM(l.type = 'shit') AS shits, SUM(l.type = 'piss') AS pisses
+      FROM logs l JOIN players p ON p.id = l.player
+      WHERE l.\`group\` = {:group} AND l.deleted = FALSE AND l.at >= {:start} AND l.at < {:end}
+      GROUP BY l.player ORDER BY p.position, p.id
     `)
     .bind({ group, start: stored(week.start), end: stored(week.end) })
     .all(rows)

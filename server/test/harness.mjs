@@ -89,6 +89,7 @@ export async function start(port) {
   let calls = 0
   async function api(method, path, { as, body, ip } = {}) {
     calls++
+    const slow = setTimeout(() => console.error(`still waiting after 8 seconds: ${method} ${path}`), 8000)
     const form = body instanceof FormData
     const res = await fetch(`${url}/api/${path}`, {
       method,
@@ -99,6 +100,7 @@ export async function start(port) {
       body: form ? body : body ? JSON.stringify(body) : undefined,
     })
     const text = await res.text()
+    clearTimeout(slow)
     let data = null
     try { data = JSON.parse(text) } catch {}
     return { status: res.status, data, text }
