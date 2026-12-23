@@ -12,6 +12,9 @@ RestartSec=5
 StateDirectory=sicmatik
 StateDirectoryMode=0700
 
+# Firebase credentials for push, see install-push.sh.
+Environment=PUSH_DIR=/etc/sicmatik/push
+
 # Stay small and out of the way of everything else on this machine.
 Environment=GOMEMLIMIT=180MiB
 MemoryMax=256M

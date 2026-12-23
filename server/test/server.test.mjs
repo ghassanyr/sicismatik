@@ -3,7 +3,9 @@
 import { test, before, after } from "node:test"
 import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
-import { mkdtempSync, rmSync } from "node:fs"
+import { createVerify, generateKeyPairSync } from "node:crypto"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -19,6 +21,33 @@ const flags = [
   `--migrationsDir=${join(root, "pb_migrations")}`,
   "--automigrate=false",
 ]
+
+// Stands in for Google: checks the signature, hands out a token, collects the messages.
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
+const google = { sent: [], signIns: 0, gone: new Set(), down: false }
+const googleServer = createServer((req, res) => {
+  let body = ""
+  req.on("data", (d) => (body += d))
+  req.on("end", () => {
+    const reply = (status, json) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(json))
+    if (google.silent) return
+    if (google.down) return reply(503, {})
+    if (req.url === "/token") {
+      const [header, claims, signature] = new URLSearchParams(body).get("assertion").split(".")
+      const valid = createVerify("RSA-SHA256").update(`${header}.${claims}`)
+        .verify(publicKey, Buffer.from(signature, "base64url"))
+      const { iss, scope, exp, iat } = JSON.parse(Buffer.from(claims, "base64url"))
+      if (!valid || iss !== "push@test" || !scope.endsWith("firebase.messaging") || exp - iat !== 3600) return reply(401, {})
+      google.signIns++
+      return reply(200, { access_token: "good-token", expires_in: 3600 })
+    }
+    if (req.headers.authorization !== "Bearer good-token" || req.url !== "/v1/projects/test/messages:send") return reply(401, {})
+    const { message } = JSON.parse(body)
+    if (google.gone.has(message.token)) return reply(404, {})
+    google.sent.push(message)
+    reply(200, {})
+  })
+})
 
 let server
 let output = ""
@@ -50,7 +79,16 @@ before(async () => {
   run("group-key", "old-key-123")
   run("group-key", KEY)
 
-  server = spawn(BIN, ["serve", `--http=127.0.0.1:${PORT}`, ...flags])
+  await new Promise((done) => googleServer.listen(0, "127.0.0.1", done))
+  const fake = `http://127.0.0.1:${googleServer.address().port}`
+  const pushDir = join(dir, "push")
+  mkdirSync(pushDir)
+  writeFileSync(join(pushDir, "key.pem"), privateKey.export({ type: "pkcs8", format: "pem" }))
+  writeFileSync(join(pushDir, "config.json"), JSON.stringify({
+    project_id: "test", client_email: "push@test", token_uri: `${fake}/token`, fcm_url: fake,
+  }))
+
+  server = spawn(BIN, ["serve", `--http=127.0.0.1:${PORT}`, ...flags], { env: { ...process.env, PUSH_DIR: pushDir } })
   server.stdout.on("data", (d) => (output += d))
   server.stderr.on("data", (d) => (output += d))
   for (let i = 0; ; i++) {
@@ -73,12 +111,14 @@ before(async () => {
 
 after(() => {
   server?.kill()
+  googleServer.closeAllConnections()
+  googleServer.close()
   rmSync(dir, { recursive: true, force: true })
 })
 
 test("without the group key you see nothing and cannot write", async () => {
   await log()
-  for (const c of ["logs", "users", "players", "reactions", "week_scores"]) {
+  for (const c of ["logs", "users", "players", "reactions", "week_scores", "devices"]) {
     const r = await api("GET", `collections/${c}/records`)
     assert.equal(r.data.items?.length ?? 0, 0, c)
   }
@@ -220,6 +260,101 @@ test("a new log arrives over the live connection", async () => {
   await log({ id, type: "shit" })
   assert.match(await until(id), /"action":"create"/)
   ctrl.abort()
+})
+
+// --- push ------------------------------------------------------------------
+
+const register = (token, player, wants = { logs: true, overtakes: true, results: true }) =>
+  api("POST", "sicmatik/device", { as: "app", body: { token, player: players[player].id, ...wants } })
+const received = (token) => google.sent.filter((m) => m.token === token)
+
+test("phones register, and nobody can read the tokens", async () => {
+  assert.equal((await register("phone-0", 0)).status, 204)
+  assert.equal((await register("phone-1", 0)).status, 204)
+  assert.equal((await register("phone-1", 1)).status, 204, "the same phone can change hands")
+  assert.equal((await register("phone-2", 2, { logs: false, overtakes: false, results: false })).status, 204)
+  assert.equal((await register("", 0)).status, 400)
+  assert.equal((await api("POST", "sicmatik/device", { body: { token: "x", player: players[0].id } })).status, 401)
+  assert.equal((await api("GET", "collections/devices/records", { as: "app" })).status, 403)
+  const all = await api("GET", "collections/devices/records", { as: "admin" })
+  assert.equal(all.data.totalItems, 3)
+})
+
+test("friends hear about a log, the one who logged does not", async () => {
+  await api("PATCH", `collections/players/records/${players[0].id}`, { as: "app", body: { name: "Şükrü" } })
+  google.sent.length = 0
+  const r = await log({ type: "shit" })
+  assert.equal(r.status, 200)
+  assert.equal(received("phone-0").length, 0)
+  const [m] = received("phone-1")
+  assert.deepEqual([m.data.event, m.data.name, m.data.type, m.data.log, m.data.show], ["log", "Şükrü", "shit", r.data.id, "1"])
+  assert.equal(m.android.priority, "HIGH")
+  assert.ok(Math.abs(Number(m.data.at) - Date.now()) < 5000)
+  const [muted] = received("phone-2")
+  assert.deepEqual([muted.data.show, muted.android.priority], ["0", "NORMAL"], "muted phones only refresh")
+})
+
+test("logging for the dog reaches everyone except whoever logged it", async () => {
+  google.sent.length = 0
+  await log({ player: players[3].id, by: players[1].id })
+  assert.equal(received("phone-0")[0].data.name, "Jc")
+  assert.equal(received("phone-1").length, 0)
+})
+
+test("you hear when someone passes you, once", async () => {
+  // Clear this week so the numbers are known.
+  const all = await api("GET", `${logs}?perPage=500`, { as: "admin" })
+  for (const l of all.data.items) await api("DELETE", `${logs}/${l.id}`, { as: "admin" })
+  const by = (i, type) => log({ player: players[i].id, by: players[i].id, type })
+  await by(1, "shit") // 1 has 3
+  await by(0, "piss") // 0 has 1
+  google.sent.length = 0
+  await by(0, "piss") // 2
+  await by(0, "piss") // 3, level is not passed
+  assert.deepEqual(received("phone-1").map((m) => m.data.overtaken), ["0", "0"])
+  await by(0, "piss") // 4, passed
+  await by(0, "piss") // 5, still ahead
+  assert.deepEqual(received("phone-1").map((m) => m.data.overtaken), ["0", "0", "1", "0"])
+})
+
+test("taking a log back removes the notification, and old logs arrive quietly", async () => {
+  google.sent.length = 0
+  const late = await log({ at: iso(Date.now() - 5 * HOUR) })
+  assert.equal(received("phone-1")[0].data.show, "0")
+  await api("PATCH", `${logs}/${late.data.id}`, { as: "app", body: { deleted: true } })
+  assert.deepEqual([received("phone-1")[1].data.event, received("phone-1")[1].data.log], ["gone", late.data.id])
+})
+
+test("Google is asked for a token once, and a phone without the app is forgotten", async () => {
+  assert.equal(google.signIns, 1)
+  await register("phone-removed", 2)
+  google.gone.add("phone-removed")
+  await log()
+  const all = await api("GET", "collections/devices/records", { as: "admin" })
+  assert.ok(!all.data.items.some((d) => d.token === "phone-removed"))
+})
+
+test("logging works while Google is down", async () => {
+  google.down = true
+  assert.equal((await log()).status, 200)
+  google.down = false
+  google.silent = true // accepts the connection, never answers
+  const start = Date.now()
+  assert.equal((await log()).status, 200)
+  assert.ok(Date.now() - start < 6000, "gives up for all phones together, not one by one")
+  google.silent = false
+})
+
+test("Monday's results name last week's winners", async () => {
+  const lastWeek = iso(Date.now() - 7 * 24 * HOUR)
+  const add = (i, type) => api("POST", logs, { as: "admin", body: { player: players[i].id, by: players[i].id, type, at: lastWeek } })
+  await add(0, "shit"); await add(3, "piss"); await add(3, "piss"); await add(3, "piss")
+  google.sent.length = 0
+  assert.equal((await api("POST", "crons/week_results", { as: "admin" })).status, 204)
+  for (let i = 0; i < 40 && google.sent.length < 3; i++) await new Promise((r) => setTimeout(r, 50))
+  const { event, winner, points, shit, piss, show } = received("phone-0")[0].data
+  assert.deepEqual({ event, winner, points, shit, piss, show }, { event: "results", winner: "Şükrü & Jc", points: "3", shit: "Şükrü", piss: "Jc", show: "1" })
+  assert.equal(received("phone-2")[0].data.show, "0")
 })
 
 test("repeated wrong passwords get rate limited", async () => {
