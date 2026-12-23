@@ -4,9 +4,9 @@
 // PUSH_DIR holds config.json and key.pem, see deploy/install-push.sh. Without them
 // everything else works and no messages are sent.
 
-const POINTS = { shit: 3, piss: 1 } // same as the week_scores view
+const POINTS = { shit: 3, piss: 1 } // same as Scoring.kt in the app
 const HOUR = 60 * 60
-const ISTANBUL = 3 * HOUR
+const DAY = 24 * HOUR
 const TIMEOUT = 4 // seconds, because the phone that logged is waiting
 
 function config() {
@@ -71,13 +71,11 @@ function send(cfg, token, device, { data, show, hours = 12 }) {
   throw new Error(`Firebase answered ${res.statusCode}`)
 }
 
-/** Sends to every phone `pick` returns something for, and counts them. A failure never reaches the caller. */
-function broadcast(pick) {
+/** Sends to every one of these phones that `pick` returns something for, and counts them. A failure never reaches the caller. */
+function broadcast(devices, pick) {
   let sent = 0
   const cfg = config()
-  if (!cfg) return sent
-  const devices = $app.findAllRecords("devices")
-  if (devices.length === 0) return sent
+  if (!cfg || devices.length === 0) return sent
   const started = Date.now()
   try {
     const token = accessToken(cfg)
@@ -98,21 +96,34 @@ function broadcast(pick) {
   return sent
 }
 
-/** Monday of the week a moment falls in, in Istanbul, as YYYY-MM-DD. */
-function weekOf(seconds) {
-  const day = new Date((seconds + ISTANBUL) * 1000)
-  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7))
-  return day.toISOString().slice(0, 10)
+/** The phones of everyone in a group, and of nobody else. */
+const phonesIn = (group) => $app.findRecordsByFilter("devices", "user.player.group = {:group}", "", 0, 0, { group })
+const phonesOf = (user) => (user ? $app.findRecordsByFilter("devices", "user = {:user}", "", 0, 0, { user }) : [])
+
+/** Groups where at least one phone could receive something. */
+function reachableGroups() {
+  const rows = arrayOf(new DynamicModel({ id: "" }))
+  $app.db().newQuery("SELECT DISTINCT p.`group` AS id FROM devices d JOIN users u ON u.id = d.user JOIN players p ON p.id = u.player").all(rows)
+  return rows.map((row) => $app.findRecordById("groups", row.id))
 }
 
-function scores(week) {
-  return $app.findAllRecords("week_scores", $dbx.hashExp({ week })).map((r) => ({
-    player: r.getString("player"),
-    points: r.getInt("points"),
-    shits: r.getInt("shits"),
-    pisses: r.getInt("pisses"),
-  }))
+const playersIn = (group) => $app.findRecordsByFilter("players", "group = {:group} && left_at = ''", "position", 0, 0, { group })
+
+/** What everyone in a group scored in a week, including who has left since. */
+function scores(group, week) {
+  const { stored } = require(`${__hooks}/lib/time.js`)
+  const rows = arrayOf(new DynamicModel({ player: "", shits: 0, pisses: 0 }))
+  $app.db()
+    .newQuery(`
+      SELECT player, SUM(type = 'shit') AS shits, SUM(type = 'piss') AS pisses FROM logs
+      WHERE \`group\` = {:group} AND deleted = FALSE AND at >= {:start} AND at < {:end} GROUP BY player
+    `)
+    .bind({ group, start: stored(week.start), end: stored(week.end) })
+    .all(rows)
+  return rows.map(({ player, shits, pisses }) => ({ player, shits, pisses, points: shits * POINTS.shit + pisses * POINTS.piss }))
 }
+
+const thisWeek = (group, now) => require(`${__hooks}/lib/time.js`).weekOf(now, group.getString("timezone"))
 
 function name(playerId) {
   return $app.findRecordById("players", playerId).getString("name")
@@ -120,6 +131,8 @@ function name(playerId) {
 
 function logged(log) {
   if (log.getBool("deleted")) return
+  const phones = phonesIn(log.getString("group"))
+  if (phones.length === 0) return
   const now = Math.floor(Date.now() / 1000)
   const at = log.getDateTime("at").unix()
   const player = log.getString("player")
@@ -128,20 +141,22 @@ function logged(log) {
 
   // Who was level or ahead before this log, and is behind now?
   const passed = []
-  if (weekOf(at) === weekOf(now)) {
-    const table = scores(weekOf(now))
+  const week = thisWeek($app.findRecordById("groups", log.getString("group")), now)
+  if (at >= week.start && at < week.end) {
+    const table = scores(log.getString("group"), week)
     const after = (table.find((s) => s.player === player) || { points: 0 }).points
     const before = after - POINTS[type]
     for (const s of table) {
-      if (s.player !== player && s.points >= before && s.points < after) passed.push(s.player)
+      if (s.player !== player && s.points >= before && s.points < after) passed.push(userOf(s.player))
     }
   }
   const data = { event: "log", log: log.id, player, name: name(player), type, at: String(at * 1000) }
   const recent = now - at < HOUR // logs that were stuck offline arrive without a sound
+  const author = userOf(from)
 
-  broadcast((device) => {
-    const owner = device.getString("player")
-    if (owner === from) return null
+  broadcast(phones, (device) => {
+    const owner = device.getString("user")
+    if (owner === author) return null
     const overtaken = passed.includes(owner) && device.getBool("overtakes")
     return {
       data: Object.assign({ overtaken: overtaken ? "1" : "0" }, data),
@@ -150,38 +165,70 @@ function logged(log) {
   })
 }
 
+const userOf = (playerId) => $app.findRecordById("players", playerId).getString("user")
+
 /** Edited or taken back: refresh quietly, and drop the notification of a deleted log. */
 function changed(log) {
-  const from = log.getString("by") || log.getString("player")
+  const author = userOf(log.getString("by") || log.getString("player"))
   const data = { event: log.getBool("deleted") ? "gone" : "sync", log: log.id }
-  broadcast((device) => (device.getString("player") === from ? null : { data, show: false }))
+  broadcast(phonesIn(log.getString("group")), (device) => (device.getString("user") === author ? null : { data, show: false }))
 }
 
-/** Monday morning: who won the week that just ended. */
-function results() {
-  const week = weekOf(Math.floor(Date.now() / 1000) - 7 * 24 * HOUR)
-  const table = scores(week)
-  if (table.length === 0) return
-  const holders = (field) => {
-    const best = Math.max(...table.map((s) => s[field]))
-    return best > 0 ? table.filter((s) => s[field] === best).map((s) => name(s.player)).join(" & ") : ""
-  }
-  const data = {
-    event: "results",
-    week,
-    winner: holders("points"),
-    points: String(Math.max(...table.map((s) => s.points))),
-    shit: holders("shits"),
-    piss: holders("pisses"),
-  }
-  broadcast((device) => ({ data, show: device.getBool("results") }))
+/** Someone is new in the group. */
+function joined(player) {
+  const data = { event: "joined", player: player.id, name: player.getString("name") }
+  broadcast(phonesIn(player.getString("group")), (device) => (device.getString("user") === player.getString("user") ? null : { data, show: true }))
 }
 
+/** Someone was taken out of the group. Everybody hears who did it, except whoever that was. */
+function removed({ name, user, group, by }) {
+  const from = by.getString("name")
+  broadcast(phonesIn(group), (device) => (device.getString("user") === by.getString("user") ? null : { data: { event: "removed", name, by: from }, show: true }))
+  broadcast(phonesOf(user), () => ({ data: { event: "expelled", by: from }, show: true }))
+}
+
+/** Monday from 09:00 on the group's clock: who won the week that just ended. Once for each week. */
+function results(now) {
+  const { offsetIn, weekOf } = require(`${__hooks}/lib/time.js`)
+  for (const group of reachableGroups()) {
+    const zone = group.getString("timezone")
+    const today = weekOf(now, zone)
+    const local = now + offsetIn(zone)(now)
+    const isMonday = new Date(local * 1000).toISOString().slice(0, 10) === today.monday
+    const hour = Math.floor((local % DAY) / HOUR)
+    const week = weekOf(now, zone, 1)
+    if (!isMonday || hour < 9 || hour >= 21 || group.getString("results_week") === week.monday) continue
+    group.set("results_week", week.monday) // before sending, so a failing Google can't cause the same one twice
+    $app.save(group)
+
+    const table = scores(group.id, week)
+    if (table.length === 0 || playersIn(group.id).length < 2) continue // winning from nobody is no news
+    const holders = (field) => {
+      const best = Math.max(...table.map((s) => s[field]))
+      return best > 0 ? table.filter((s) => s[field] === best).map((s) => name(s.player)).join(" & ") : ""
+    }
+    const data = {
+      event: "results",
+      week: week.monday,
+      winner: holders("points"),
+      points: String(Math.max(...table.map((s) => s.points))),
+      shit: holders("shits"),
+      piss: holders("pisses"),
+    }
+    broadcast(phonesIn(group.id), (device) => ({ data, show: device.getBool("results") }))
+  }
+}
+
+/** For people this includes what they logged in earlier groups, because a streak goes on. */
 function logsOf(player, since) {
+  const user = player.getString("user")
   const rows = arrayOf(new DynamicModel({ type: "", at: 0 }))
   $app.db()
-    .newQuery("SELECT type, CAST(strftime('%s', at) AS INTEGER) AS at FROM logs WHERE player = {:player} AND deleted = false AND at >= {:since}")
-    .bind({ player, since: new Date(since * 1000).toISOString().replace("T", " ") })
+    .newQuery(`
+      SELECT type, CAST(strftime('%s', at) AS INTEGER) AS at FROM logs
+      WHERE player IN (SELECT id FROM players WHERE ${user ? "user = {:user}" : "id = {:player}"}) AND deleted = FALSE AND at >= {:since}
+    `)
+    .bind({ player: player.id, user, since: require(`${__hooks}/lib/time.js`).stored(since) })
     .all(rows)
   return rows.map((row) => ({ type: row.type, at: row.at }))
 }
@@ -202,26 +249,31 @@ function remember(kind, player, now, sender) {
 
 /** Runs every quarter of an hour. When and what is decided in reminders.js. */
 function remind(now) {
-  const { forPlayer, forDog } = require(`${__hooks}/lib/reminders.js`)
-  $app.db().newQuery("DELETE FROM nudges WHERE at < {:old}").bind({ old: now - 7 * 24 * HOUR }).execute()
-  const devices = $app.findAllRecords("devices")
-  const table = scores(weekOf(now))
-  for (const record of $app.findAllRecords("players")) {
-    const player = record.id
-    if (record.getString("kind") === "dog") {
-      if (!devices.some((d) => d.getBool("dog"))) continue
-      const last = forDog({ logs: logsOf(player, now - 3 * 24 * HOUR), lastSent: lastNudge("dog", player), now })
+  $app.db().newQuery("DELETE FROM nudges WHERE at < {:old}").bind({ old: now - 7 * DAY }).execute()
+  for (const group of reachableGroups()) remindGroup(group, now)
+}
+
+function remindGroup(group, now) {
+  const { forPlayer, forPet, isDaytime } = require(`${__hooks}/lib/reminders.js`)
+  const offset = require(`${__hooks}/lib/time.js`).offsetIn(group.getString("timezone"))
+  if (!isDaytime(now, offset)) return
+  const phones = phonesIn(group.id)
+  const table = scores(group.id, thisWeek(group, now))
+  for (const player of playersIn(group.id)) {
+    if (player.getString("kind") === "pet") {
+      if (!player.getBool("walks") || !phones.some((d) => d.getBool("pets"))) continue
+      const last = forPet({ logs: logsOf(player, now - 3 * DAY), lastSent: lastNudge("pet", player.id), now, offset })
       if (!last) continue
-      remember("dog", player, now)
-      const data = { event: "dog", player, name: record.getString("name"), type: last.type, at: String(last.at * 1000) }
-      broadcast((device) => (device.getBool("dog") ? { data, show: true, hours: 2 } : null))
+      remember("pet", player.id, now)
+      const data = { event: "pet", player: player.id, name: player.getString("name"), type: last.type, at: String(last.at * 1000) }
+      broadcast(phones, (device) => (device.getBool("pets") ? { data, show: true, hours: 2 } : null))
       continue
     }
-    const wants = (d) => d.getString("player") === player && d.getBool("reminders")
-    if (!devices.some(wants)) continue
-    const due = forPlayer({ player, logs: logsOf(player, now - 400 * 24 * HOUR), table, lastSent: lastNudge("reminder", player), now })
+    const wants = (d) => player.getString("user") !== "" && d.getString("user") === player.getString("user") && d.getBool("reminders")
+    if (!phones.some(wants)) continue
+    const due = forPlayer({ player: player.id, logs: logsOf(player, now - 400 * DAY), table, lastSent: lastNudge("reminder", player.id), now, offset })
     if (!due) continue
-    remember("reminder", player, now)
+    remember("reminder", player.id, now)
     const data = {
       event: "reminder",
       kind: due.kind,
@@ -230,25 +282,26 @@ function remind(now) {
       shits: String(due.shits || 0),
       rival: (due.rivals || []).map(name).join(" & "),
     }
-    broadcast((device) => (wants(device) ? { data, show: true, hours: 2 } : null))
+    broadcast(phones, (device) => (wants(device) ? { data, show: true, hours: 2 } : null))
   }
 }
 
 const POKE_PAUSE = 3 * HOUR
 
-/** One player pokes another. Says what happened, and how many seconds to wait if it was too soon. */
-function poke(from, to, now) {
-  const [sender, target] = [$app.findRecordById("players", from), $app.findRecordById("players", to)]
-  if (from === to || target.getString("kind") === "dog") throw new BadRequestError("Only friends can be poked.")
-  const wait = lastNudge("poke", to, from) + POKE_PAUSE - now
+/** `sender` pokes someone in the same group. Says what happened, and how many seconds to wait if it was too soon. */
+function poke(sender, to, now) {
+  const group = $app.findRecordById("groups", sender.getString("group"))
+  const target = playersIn(group.id).find((p) => p.id === to)
+  if (!target || target.id === sender.id || target.getString("kind") === "pet") throw new BadRequestError("Only friends can be poked.")
+  const wait = lastNudge("poke", to, sender.id) + POKE_PAUSE - now
   if (wait > 0) return { result: "soon", wait }
-  const nudge = remember("poke", to, now, from)
-  const { isDaytime } = require(`${__hooks}/lib/reminders.js`)
-  const data = { event: "poke", player: from, name: sender.getString("name"), silent: isDaytime(now) ? "0" : "1" }
-  const phones = broadcast((device) => (device.getString("player") === to && device.getBool("pokes") ? { data, show: true, hours: 3 } : null))
+  const nudge = remember("poke", to, now, sender.id)
+  const day = require(`${__hooks}/lib/reminders.js`).isDaytime(now, require(`${__hooks}/lib/time.js`).offsetIn(group.getString("timezone")))
+  const data = { event: "poke", player: sender.id, name: sender.getString("name"), silent: day ? "0" : "1" }
+  const phones = broadcast(phonesOf(target.getString("user")), (device) => (device.getBool("pokes") ? { data, show: true, hours: 3 } : null))
   if (phones > 0) return { result: "sent", wait: POKE_PAUSE }
   $app.delete(nudge) // nobody noticed, so it doesn't count
   return { result: "unreachable", wait: 0 }
 }
 
-module.exports = { logged, changed, results, remind, poke, weekOf }
+module.exports = { logged, changed, joined, removed, results, remind, poke }
