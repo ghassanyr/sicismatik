@@ -25,7 +25,8 @@ object Notifications {
     private const val OVERTAKES = "overtakes"
     private const val RESULTS = "results"
     private const val REMINDERS = "reminders"
-    const val DOG = "dog"
+    private const val PETS = "pets"
+    private const val GROUP = "group"
     private const val POKES = "pokes"
     private const val ID = 1 // the tag tells notifications apart
     private const val UNDO_MILLIS = 15_000L
@@ -35,36 +36,53 @@ object Notifications {
         manager.createNotificationChannels(
             listOf(
                 LOGS to R.string.channel_logs, OVERTAKES to R.string.channel_overtakes, RESULTS to R.string.channel_results,
-                REMINDERS to R.string.channel_reminders, DOG to R.string.channel_dog, POKES to R.string.channel_pokes,
+                REMINDERS to R.string.channel_reminders, PETS to R.string.channel_pets, POKES to R.string.channel_pokes,
+                GROUP to R.string.channel_group,
             )
                 .map { (id, name) -> NotificationChannel(id, context.getString(name), NotificationManager.IMPORTANCE_DEFAULT) },
         )
     }
 
-    /** [shatToday] is about whoever owns this phone. */
-    fun show(context: Context, data: Map<String, String>, shatToday: Boolean = false, now: Long = System.currentTimeMillis()) {
+    /** Every pet has a reminder of its own. */
+    fun petTag(playerId: String) = "pet-$playerId"
+
+    /** [zone] is the group's, and [shatToday] is about whoever owns this phone. */
+    fun show(context: Context, data: Map<String, String>, zone: ZoneId, shatToday: Boolean = false, now: Long = System.currentTimeMillis()) {
+        fun news(tag: String, title: String, text: String) = post(context, tag, GROUP, title, text, now)
+        val by = data["by"].orEmpty()
         when (data["event"]) {
             "log" -> logged(context, data)
             "results" -> results(context, data)
-            "reminder" -> reminder(context, data, now)
-            "dog" -> dog(context, data, now)
+            "reminder" -> reminder(context, data, zone, now)
+            "pet" -> pet(context, data, now)
             "poke" -> post(
                 context, tag = POKES, channel = POKES,
                 title = context.getString(R.string.push_poked, data["name"].orEmpty()),
                 text = context.getString(if (shatToday) R.string.push_poked_again else R.string.push_poked_text),
                 at = now, silent = data["silent"] == "1", actions = logActions(context, POKES),
             )
+            "joined" -> news(
+                "joined-${data["player"]}", context.getString(R.string.push_joined, data["name"].orEmpty()), context.getString(R.string.push_joined_text),
+            )
+            "removed" -> news(
+                "removed-${data["name"]}", context.getString(R.string.push_removed, data["name"].orEmpty()), context.getString(R.string.push_removed_text, by),
+            )
+            "expelled" -> news("expelled", context.getString(R.string.push_expelled), context.getString(R.string.push_expelled_text, by))
         }
     }
 
     fun remove(context: Context, logId: String) = NotificationManagerCompat.from(context).cancel(logId, ID)
 
     /** You are in the app now, so these have done their job. */
-    fun clearReminders(context: Context) = listOf(REMINDERS, DOG, POKES).forEach { remove(context, it) }
+    fun clearReminders(context: Context) {
+        for (shown in context.getSystemService(NotificationManager::class.java).activeNotifications) {
+            if (shown.notification.channelId in listOf(REMINDERS, PETS, POKES)) shown.tag?.let { remove(context, it) }
+        }
+    }
 
     /** Takes the place of the notification whose button was used. */
     fun showLogged(context: Context, tag: String, player: Player, entry: LogEntry) = post(
-        context, tag, channel = tag,
+        context, tag, channel = if (player.isPet) PETS else tag,
         title = context.getString(if (entry.type == LogType.Shit) R.string.did_shit else R.string.did_piss, player.name),
         text = "+" + context.resources.getQuantityString(R.plurals.points_short, entry.type.points, entry.type.points),
         at = entry.at, silent = true, timeout = UNDO_MILLIS,
@@ -76,12 +94,12 @@ object Notifications {
         context.getString(R.string.i_pissed) to NotificationActions.log(context, tag, LogType.Piss, null),
     )
 
-    private fun reminder(context: Context, data: Map<String, String>, now: Long) {
+    private fun reminder(context: Context, data: Map<String, String>, zone: ZoneId, now: Long) {
         val r = context.resources
         fun number(key: String) = data[key]?.toIntOrNull() ?: 0
         val (streak, gap, shits) = Triple(number("streak"), number("gap"), number("shits"))
         val rival = data["rival"].orEmpty()
-        val hours = Reminders.hoursLeft(now).let { r.getQuantityString(R.plurals.hours, it, it) }
+        val hours = Reminders.hoursLeft(now, zone).let { r.getQuantityString(R.plurals.hours, it, it) }
         val points = r.getQuantityString(R.plurals.points_short, gap, gap)
         val (title, text) = when (data["kind"]) {
             "forgot" -> context.getString(R.string.remind_forgot) to listOfNotNull(
@@ -99,7 +117,7 @@ object Notifications {
         post(context, REMINDERS, REMINDERS, title, text, now, actions = logActions(context, REMINDERS))
     }
 
-    private fun dog(context: Context, data: Map<String, String>, now: Long) {
+    private fun pet(context: Context, data: Map<String, String>, now: Long) {
         val name = data["name"].orEmpty()
         val player = data["player"] ?: return
         val at = data["at"]?.toLongOrNull() ?: return
@@ -108,12 +126,12 @@ object Notifications {
         val yesterday = day != Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val time = if (yesterday) "${context.getString(R.string.yesterday)} ${clock(context, at)}" else clock(context, at)
         post(
-            context, DOG, DOG,
-            title = context.getString(R.string.remind_dog, name),
-            text = context.getString(if (data["type"] == LogType.Shit.wire) R.string.remind_dog_shit else R.string.remind_dog_piss, time),
+            context, petTag(player), PETS,
+            title = context.getString(R.string.remind_pet, name),
+            text = context.getString(if (data["type"] == LogType.Shit.wire) R.string.remind_pet_shit else R.string.remind_pet_piss, time),
             at = now,
             actions = listOf(LogType.Shit to R.string.did_shit, LogType.Piss to R.string.did_piss)
-                .map { (type, label) -> context.getString(label, name) to NotificationActions.log(context, DOG, type, player) },
+                .map { (type, label) -> context.getString(label, name) to NotificationActions.log(context, petTag(player), type, player) },
         )
     }
 

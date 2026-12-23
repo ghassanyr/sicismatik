@@ -4,30 +4,37 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Shader
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.sicmatik.app.R
 import com.sicmatik.app.domain.Player
+import com.sicmatik.app.ui.components.colorOf
+import com.sicmatik.app.ui.components.initial
 import com.sicmatik.app.ui.components.inkOn
-import java.util.Locale
+import com.sicmatik.app.ui.components.petPicture
 import kotlin.math.roundToInt
 
 /** Pictures for the widget. Older phones can't clip or overlap things inside a widget, so that is done here. */
 internal object Throne {
     private const val GOLD = 0xFFFFC531.toInt()
     private const val GOLD_EDGE = 0xFFD98F00.toInt()
-    private const val DOG_BACKGROUND = 0xFFFFE9BD.toInt()
+    private const val PET_BACKGROUND = 0xFFFFE9BD.toInt()
 
-    /** A round face: the photo, or else the dog or an initial. */
+    private const val MOST_FACES = 4
+    private val Greyed = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+
+    /** A round face: the photo, or else a pet or an initial. */
     fun face(context: Context, player: Player, photo: Bitmap?, size: Int): Bitmap =
         Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { Canvas(it).face(context, player, photo, 0f, 0f, size.toFloat()) }
 
     /** Whoever leads, crowned, in a gold ring. More than one when they are level, nobody when the week is still empty. */
-    fun picture(context: Context, leaders: List<Player>, photos: Map<String, Bitmap>): Bitmap {
+    fun picture(context: Context, everyone: List<Player>, photos: Map<String, Bitmap>): Bitmap {
+        val leaders = everyone.take(MOST_FACES)
         val seats = leaders.size.coerceAtLeast(1)
         val ring = if (seats == 1) 260f else 170f
         val edge = ring * 0.03f
@@ -45,7 +52,7 @@ internal object Throne {
             val border = ring * 0.045f
             val leader = leaders.getOrNull(i)
             if (leader == null) {
-                canvas.drawCircle(left + radius, above + radius, radius - border, paint.apply { color = DOG_BACKGROUND })
+                canvas.drawCircle(left + radius, above + radius, radius - border, paint.apply { color = PET_BACKGROUND })
                 canvas.crown(context, left + radius, above + radius, ring * 0.52f, 0f)
             } else {
                 canvas.face(context, leader, photos[leader.id], left + border, above + border, ring - border * 2)
@@ -79,24 +86,25 @@ internal object Throne {
                     postTranslate(x - photo.width * scale / 2, y - photo.height * scale / 2)
                 })
             }
+            if (player.hasLeft) paint.colorFilter = Greyed
             drawCircle(x, y, radius, paint)
             return
         }
-        paint.color = if (player.isDog) DOG_BACKGROUND else player.color
+        val color = colorOf(player)
+        paint.color = if (player.isPet) PET_BACKGROUND else color.toArgb()
         drawCircle(x, y, radius, paint)
-        if (player.isDog) {
+        if (player.isPet) {
             val inset = size * 0.07f
-            context.getDrawable(R.drawable.ic_dog)!!.apply {
+            context.getDrawable(petPicture(player))!!.apply {
                 setBounds((left + inset).roundToInt(), (top + inset).roundToInt(), (left + size - inset).roundToInt(), (top + size - inset).roundToInt())
             }.draw(this)
             return
         }
-        paint.color = inkOn(Color(player.color)).toArgb()
+        paint.color = inkOn(color).toArgb()
         paint.typeface = context.resources.getFont(R.font.baloo2_extrabold)
         paint.textSize = size * 0.5f
         paint.textAlign = Paint.Align.CENTER
-        val initial = if (player.isFree) "?" else player.name.trim().take(1).uppercase(Locale.getDefault())
         val capital = Rect().also { paint.getTextBounds("H", 0, 1, it) } // the same height for Ç and İ
-        drawText(initial, x, y - capital.exactCenterY(), paint)
+        drawText(initial(player), x, y - capital.exactCenterY(), paint)
     }
 }

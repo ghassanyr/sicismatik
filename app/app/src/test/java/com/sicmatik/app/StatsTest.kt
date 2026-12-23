@@ -18,7 +18,7 @@ class StatsTest {
     private fun shit(t: String) = LogEntry("${n++}", "a", "a", LogType.Shit, at(t))
     private fun piss(t: String) = LogEntry("${n++}", "a", "a", LogType.Piss, at(t))
     private val now = at("2026-12-10T12:00")
-    private fun stats(vararg logs: LogEntry) = Stats.of("a", logs.toList(), now, zone)
+    private fun stats(vararg logs: LogEntry) = Stats.of(logs.toList(), now, zone)
 
     @Test fun `nothing logged yet`() {
         val s = stats()
@@ -50,9 +50,9 @@ class StatsTest {
         assertTrue(Achievement.NightShift in s.achievements)
     }
 
-    @Test fun `other players, deleted and refused logs are left out`() {
+    @Test fun `deleted and refused logs are left out`() {
         val s = stats(
-            shit("2026-12-10T10:00").copy(playerId = "b"), shit("2026-12-10T10:00").copy(deleted = true),
+            shit("2026-12-10T10:00").copy(deleted = true),
             shit("2026-12-10T10:00").copy(rejected = true), shit("2026-12-10T10:00").copy(size = LogSize.Legendary, durationSeconds = 1800),
         )
         assertEquals(1, s.shits)

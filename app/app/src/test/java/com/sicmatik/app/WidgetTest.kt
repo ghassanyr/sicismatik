@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.test.core.app.ApplicationProvider
+import com.sicmatik.app.domain.Crew
+import com.sicmatik.app.domain.Group
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
@@ -22,6 +24,7 @@ import com.sicmatik.app.widget.WidgetContent
 import com.sicmatik.app.widget.WidgetState
 import java.io.File
 import java.time.Instant
+import java.time.ZoneId
 import java.util.TimeZone
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -41,31 +44,48 @@ class WidgetTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val now = Instant.parse("2026-12-23T18:40:00Z").toEpochMilli()
     private val hour = 3_600_000L
+    private val zone = ZoneId.of("Europe/Istanbul")
     private val players = listOf(
-        Player("a", "Ayça", false, 0xFFE4683A.toInt(), "", 1), Player("b", "Mert", false, 0xFF3E8E7E.toInt(), "", 2),
-        Player("c", "Işıl", false, 0xFF7C6BC4.toInt(), "", 3), Player("jc", "Jc", true, 0xFFE0A030.toInt(), "", 4),
+        Player("a", "Ayça", false, 0xFFE4683A.toInt(), "", 1, "g", "ua"), Player("b", "Mert", false, 0xFF3E8E7E.toInt(), "", 2, "g", "ub"),
+        Player("c", "Işıl", false, 0xFF7C6BC4.toInt(), "", 3, "g", "uc"), Player("jc", "Jc", true, 0xFFE0A030.toInt(), "", 4, "g", walks = true),
     )
+    /** A full house: eight, of which two are pets. */
+    private val eight = players + listOf(
+        Player("d", "Kaan", false, 0xFF4A90C2.toInt(), "", 5, "g", "ud"), Player("e", "Elif", false, 0xFFD1495B.toInt(), "", 6, "g", "ue"),
+        Player("bo", "Boncuk", true, 0xFF8DA63F.toInt(), "", 7, "g"), Player("f", "Şükrü", false, 0xFFC65FA0.toInt(), "", 8, "g", "uf"),
+    )
+    private fun crew(players: List<Player> = this.players) = Crew.of(Group("g", "", "Europe/Istanbul", "CODE"), "a", players)
     private fun log(id: String, p: String, type: LogType, hoursAgo: Int) = LogEntry(id, p, p, type, now - hoursAgo * hour)
     private val logs = listOf(
         log("1", "a", LogType.Shit, 2), log("2", "a", LogType.Piss, 1), log("3", "a", LogType.Piss, 5), log("4", "a", LogType.Piss, 22),
         log("5", "jc", LogType.Piss, 1), log("9", "b", LogType.Piss, 4), log("6", "b", LogType.Shit, 3), log("7", "b", LogType.Shit, 30), log("8", "a", LogType.Shit, 1).copy(deleted = true),
     )
-    private fun state(me: String? = "a", forDog: Boolean = false, undo: String? = null, logs: List<LogEntry> = this.logs) = WidgetState.of(players, logs, me, forDog, undo, now)
+    private fun state(forPet: String? = null, undo: String? = null, logs: List<LogEntry> = this.logs, players: List<Player> = this.players) =
+        WidgetState.of(crew(players), logs, forPet, undo, now)
 
-    @Before fun zone() = TimeZone.setDefault(TimeZone.getTimeZone("Europe/Istanbul"))
+    @Before fun phoneZone() = TimeZone.setDefault(TimeZone.getTimeZone("Europe/Istanbul"))
 
     private val tied = logs + log("10", "a", LogType.Piss, 6)
     private val names = { state: WidgetState? -> state!!.leaders.map { it.player.name } }
 
     @Test fun `the throne belongs to this week's leader`() {
         assertEquals(listOf("Mert"), names(state()))
-        assertEquals("whoever the buttons log for", listOf("Mert"), names(state(forDog = true)))
+        assertEquals("whoever the buttons log for", listOf("Mert"), names(state(forPet = "jc")))
         assertEquals("level players share it", listOf("Ayça", "Mert"), names(state(logs = tied)))
         assertEquals("nobody has logged yet", emptyList<String>(), names(state(logs = emptyList())))
         assertEquals("last week doesn't count", emptyList<String>(), names(state(logs = listOf(log("1", "a", LogType.Shit, 24 * 7)))))
-        assertEquals("Ayça" to "Jc", state()!!.player.name to state(forDog = true)!!.player.name)
-        assertNull("unclaimed phone", state(me = null))
+        assertEquals("Ayça" to "Jc", state()!!.player.name to state(forPet = "jc")!!.player.name)
+        assertNull("nobody signed in", WidgetState.of(null, logs, null, null, now))
+        assertEquals("a pet that is gone", "Ayça", state(forPet = "x")!!.player.name)
         assertNull("an undone log can't be undone again", state(undo = "8")!!.undo)
+    }
+
+    @Test fun `you are always among the next few`() {
+        val logs = eight.flatMapIndexed { i, p -> List(10 - i) { log("${p.id}$it", p.id, LogType.Piss, 1) } }
+        fun next(me: String) = WidgetState.of(crew(eight)!!.copy(me = me), logs, null, null, now)!!.runnersUp.map { it.player.id }
+        assertEquals("on the throne yourself", listOf("b", "c", "jc"), next("a"))
+        assertEquals(listOf("b", "c", "jc"), next("c"))
+        assertEquals("second to last", listOf("b", "c", "f"), next("f"))
     }
 
     /** Stands in for a profile photo, not square on purpose. */
@@ -111,12 +131,12 @@ class WidgetTest {
     }
     @Test fun small() {
         shot("small", small, state(), photos = withPhoto)
-        shot("small-smallest", SicmatikWidget.Small, state(forDog = true))
+        shot("small-smallest", SicmatikWidget.Small, state(forPet = "jc"))
         shot("small-undo", small, state(undo = "1"))
     }
     @Test fun wide() {
         shot("wide", wide, state(), photos = withPhoto)
-        shot("wide-dog", wide, state(forDog = true, logs = List(9) { log("$it", "jc", LogType.Piss, 1) }))
+        shot("wide-dog", wide, state(forPet = "jc", logs = List(9) { log("$it", "jc", LogType.Piss, 1) }))
         shot("wide-smallest", SicmatikWidget.Wide, state(), photos = withPhoto)
         shot("wide-tie", wide, state(logs = tied), photos = withPhoto)
         shot("wide-empty", wide, state(logs = emptyList()))
@@ -134,6 +154,18 @@ class WidgetTest {
         shot("tall-everyone", tall, state(logs = players.map { log(it.id, it.id, LogType.Shit, 1) }), photos = withPhoto)
         shot("tall-undo", tall, state(undo = "1"), photos = withPhoto)
     }
+    @Test fun `big group`() {
+        val logs = eight.flatMapIndexed { i, p -> List(10 - i) { log("${p.id}$it", p.id, if (it < 3) LogType.Shit else LogType.Piss, 1) } }
+        shot("tall-eight", tall, state(logs = logs, players = eight), photos = withPhoto)
+        shot("tall-eight-tie", tall, state(logs = eight.map { log(it.id, it.id, LogType.Shit, 1) }, players = eight), photos = withPhoto)
+        shot("wide-cat", wide, state(forPet = "bo", logs = List(9) { log("$it", "bo", LogType.Piss, 1) }, players = eight))
+        val gone = players.map { if (it.id == "b") it.copy(leftAt = now) else it }
+        shot("wide-left", wide, state(players = gone), photos = withPhoto)
+    }
+    @Test fun alone() {
+        shot("wide-alone", wide, state(players = players.take(1)))
+        shot("tall-alone", tall, state(players = players.take(1)))
+    }
     @Test fun night() {
         shot("wide-night", wide, state(), night = true, photos = withPhoto)
         shot("tall-night", tall, state(), night = true, photos = withPhoto)
@@ -150,13 +182,13 @@ class WidgetTest {
     @Test fun `messages become notifications in the phone's language`() {
         Notifications.createChannels(context)
         val data = mapOf("event" to "log", "log" to "x1", "name" to "Mert", "type" to "shit", "at" to "$now")
-        Notifications.show(context, data + ("overtaken" to "0"))
+        Notifications.show(context, data + ("overtaken" to "0"), zone)
         assertEquals("Mert sıçtı" to "21:40 · +3", shown["x1"])
-        Notifications.show(context, data + ("overtaken" to "1"))
+        Notifications.show(context, data + ("overtaken" to "1"), zone)
         assertEquals("Mert sıçtı" to "Seni geçti! · 21:40 · +3", shown["x1"])
         Notifications.remove(context, "x1")
         assertEquals(0, shown.size)
-        Notifications.show(context, mapOf("event" to "results", "winner" to "Ayça & Jc", "points" to "28", "shit" to "Ayça", "piss" to ""))
+        Notifications.show(context, mapOf("event" to "results", "winner" to "Ayça & Jc", "points" to "28", "shit" to "Ayça", "piss" to ""), zone)
         assertEquals("Haftanın kazananı: Ayça & Jc" to "28 puan · Bok tacı: Ayça · Çiş tacı: –", shown["results"])
     }
 }

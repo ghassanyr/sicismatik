@@ -9,16 +9,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.sicmatik.app.data.ApiException
 import com.sicmatik.app.data.Poke
 import com.sicmatik.app.data.PushPrefs
+import com.sicmatik.app.domain.Crew
+import com.sicmatik.app.domain.Group
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
@@ -26,16 +37,26 @@ import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reaction
 import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.Main
+import com.sicmatik.app.ui.TABS
+import com.sicmatik.app.ui.components.Task
+import com.sicmatik.app.ui.components.rememberTask
+import com.sicmatik.app.ui.group.GroupScreen
+import com.sicmatik.app.ui.group.GroupSettingsSheet
+import com.sicmatik.app.ui.group.JoinSheet
 import com.sicmatik.app.ui.home.HomeScreen
 import com.sicmatik.app.ui.home.LogSheet
+import com.sicmatik.app.ui.profile.FriendSheet
 import com.sicmatik.app.ui.profile.PhoneSettings
-import com.sicmatik.app.ui.profile.PlayerSheet
-import com.sicmatik.app.ui.profile.WhoAreYou
+import com.sicmatik.app.ui.profile.ProfileSheet
 import com.sicmatik.app.ui.theme.SicmatikTheme
 import com.sicmatik.app.ui.theme.palette
+import com.sicmatik.app.ui.welcome.Greeting
+import com.sicmatik.app.ui.welcome.WelcomeScreen
+import java.io.IOException
 import java.time.Instant
 import java.util.TimeZone
 import kotlin.random.Random
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -54,27 +75,35 @@ class ScreensTest {
     @get:Rule val compose = createComposeRule()
 
     private val now = Instant.parse("2026-12-23T18:40:00Z").toEpochMilli() // a Wednesday
-    private val players = listOf(
-        Player("a", "Ayça", false, 0xFFE4683A.toInt(), "", 1),
-        Player("b", "Mert", false, 0xFF3E8E7E.toInt(), "", 2),
-        Player("c", "Işıl", false, 0xFF7C6BC4.toInt(), "", 3),
-        Player("jc", "Jc", true, 0xFFE0A030.toInt(), "", 4),
+    private val hour = 3_600_000L
+    private val everyone = listOf(
+        Player("a", "Ayça", false, 0xFFE4683A.toInt(), "", 1, "g", "ua"),
+        Player("b", "Mert", false, 0xFF3E8E7E.toInt(), "", 2, "g", "ub"),
+        Player("c", "Işıl", false, 0xFF7C6BC4.toInt(), "", 3, "g", "uc"),
+        Player("jc", "Jc", true, 0xFFE0A030.toInt(), "", 4, "g", walks = true),
+        Player("d", "Kaan", false, 0xFF4A90C2.toInt(), "", 5, "g", "ud"),
+        Player("e", "Elif", false, 0xFFD1495B.toInt(), "", 6, "g", "ue"),
+        Player("bo", "Boncuk", true, 0xFF8DA63F.toInt(), "", 7, "g"),
+        Player("f", "Şükrü Efendi", false, 0xFFC65FA0.toInt(), "", 8, "g", "uf"),
     )
-    private val state = run {
+    private fun crew(size: Int, name: String = "") = Crew.of(Group("g", name, "Europe/Istanbul", "K7RWX4PM"), "a", everyone.take(size))!!
+
+    private fun state(size: Int, name: String = "", left: Set<String> = emptySet()): AppState {
         val random = Random(7)
-        val hour = 3_600_000L
+        val players = everyone.take(size).map { if (it.id in left) it.copy(leftAt = now - hour) else it }
         val logs = buildList {
             for (d in 0 until 40) for (p in players) repeat(3 + random.nextInt(5)) {
                 val type = if (random.nextInt(4) == 0) LogType.Shit else LogType.Piss
-                add(LogEntry("$d${p.id}$it", p.id, if (p.isDog) "b" else p.id, type, now - d * 24 * hour - random.nextLong(20 * hour) - 40 * 60_000, onServer = true))
+                add(LogEntry("$d${p.id}$it", p.id, if (p.isPet) "b" else p.id, type, now - d * 24 * hour - random.nextLong(20 * hour) - 40 * 60_000, onServer = true))
             }
-            add(LogEntry("x1", "b", "b", LogType.Shit, now - 11 * 60_000, rating = 5, size = LogSize.Legendary, durationSeconds = 1800, note = "Tarihe geçti", onServer = true))
-            add(LogEntry("x2", "jc", "a", LogType.Piss, now - 25 * 60_000, rev = 1))
+            if (size > 1) add(LogEntry("x1", "b", "b", LogType.Shit, now - 11 * 60_000, rating = 5, size = LogSize.Legendary, durationSeconds = 1800, note = "Tarihe geçti", onServer = true))
+            if (size > 3) add(LogEntry("x2", "jc", "a", LogType.Piss, now - 25 * 60_000, rev = 1))
             add(LogEntry("x3", "a", "a", LogType.Shit, now - 38 * 60_000, size = LogSize.Medium, onServer = true))
         }
         val reactions = mapOf("x1" to listOf(Reaction("r1", "x1", "a", "👑"), Reaction("r2", "x1", "c", "🔥")))
-        AppState(players, logs, reactions, me = "a", live = true, now = now)
+        return AppState.of(crew(size, name).copy(players = players), logs, reactions, live = true, now = now)
     }
+    private val state = state(4)
 
     @Before fun zone() = TimeZone.setDefault(TimeZone.getTimeZone("Europe/Istanbul"))
 
@@ -87,8 +116,9 @@ class ScreensTest {
 
     @Composable private fun Pages(state: AppState, page: Int = 0) = Main(
         state,
-        home = { HomeScreen(state, { t, p -> LogEntry("new", p.id, "a", t, now) }, {}, {}, {}, it) },
-        pager = rememberPagerState(page) { 3 },
+        home = { padding, _ -> HomeScreen(state, { t, p -> LogEntry("new", p.id, "a", t, now) }, {}, {}, {}, {}, padding) },
+        group = { GroupScreen(state.crew, {}, {}, {}, {}, {}, {}, it) },
+        pager = rememberPagerState(page) { TABS },
     )
 
     @Test fun home() = shot("home") { Pages(state) }
@@ -97,7 +127,28 @@ class ScreensTest {
     @Test fun crowns() = shot("crowns") { Pages(state, 2) }
     @Test fun crownsDark() = shot("crowns-dark", dark = true) { Pages(state, 2) }
 
+    @Test fun group() = shot("group") { Pages(state(4, "Üç Silahşor"), 3) }
+    @Test fun groupDark() = shot("group-dark", dark = true) { Pages(state, 3) }
+
     @Test fun homeEmptyOffline() = shot("home-empty") { Pages(state.copy(logs = emptyList(), live = false)) }
+
+    @Test fun aloneHome() = shot("1-home") { Pages(state(1)) }
+    @Test fun aloneEmpty() = shot("1-home-empty") { Pages(state(1).copy(logs = emptyList(), mine = emptyList())) }
+    @Test fun aloneCrowns() = shot("1-crowns") { Pages(state(1), 2) }
+    @Test fun aloneGroup() = shot("1-group") { Pages(state(1), 3) }
+    @Test fun twoHome() = shot("2-home") { Pages(state(2)) }
+
+    @Test fun eightHome() = shot("8-home") { Pages(state(8)) }
+    @Test fun eightHomeDark() = shot("8-home-dark", dark = true) { Pages(state(8, left = setOf("b", "f"))) }
+    @Test fun eightStats() = shot("8-stats") { Pages(state(8), 1) }
+    @Test fun eightCrowns() = shot("8-crowns") { Pages(state(8, left = setOf("b")), 2) }
+    @Test @Config(qualifiers = "tr-rTR-w393dp-h1700dp-xhdpi") fun eightCrownsLong() = shot("8-crowns-long") { Pages(state(8, left = setOf("b")), 2) }
+    @Test fun eightGroup() = shot("8-group") { Pages(state(8, "Ev arkadaşları ve hayvanları"), 3) }
+
+    @Test @Config(qualifiers = "en-rUS-w360dp-h700dp-xhdpi") fun englishAlone() = shot("1-home-en") { Pages(state(1)) }
+    @Test @Config(qualifiers = "en-rUS-w360dp-h700dp-xhdpi") fun englishEight() = shot("8-home-en") { Pages(state(8)) }
+    @Test @Config(qualifiers = "en-rUS-w360dp-h1400dp-xhdpi") fun englishGroup() = shot("8-group-en") { Pages(state(8), 3) }
+    @Test @Config(qualifiers = "en-rUS-w360dp-h1400dp-xhdpi") fun englishAloneGroup() = shot("1-group-en") { Pages(state(1), 3) }
 
     @Test @Config(qualifiers = "en-rUS-w360dp-h700dp-xhdpi")
     fun homeSmallEnglishLargeText() {
@@ -106,7 +157,10 @@ class ScreensTest {
     }
 
     @Test fun midSwipe() = shot("mid-swipe", dark = true) {
-        Main(state, home = { HomeScreen(state, { _, _ -> error("") }, {}, {}, {}, it) }, pager = rememberPagerState(0, 0.45f) { 3 })
+        Main(
+            state, home = { padding, _ -> HomeScreen(state, { _, _ -> error("") }, {}, {}, {}, {}, padding) }, group = {},
+            pager = rememberPagerState(0, 0.45f) { TABS },
+        )
     }
 
     @Test fun logging() {
@@ -114,10 +168,10 @@ class ScreensTest {
         compose.setContent {
             SicmatikTheme(false) {
                 val shown = remember { mutableStateOf(state) }
-                Main(shown.value, home = {
+                Main(shown.value, group = {}, home = { padding, _ ->
                     HomeScreen(shown.value, { t, p ->
                         LogEntry("new", p.id, "a", t, now).also { e -> added++; shown.value = shown.value.copy(logs = shown.value.logs + e) }
-                    }, {}, {}, {}, it)
+                    }, {}, {}, {}, {}, padding)
                 })
             }
         }
@@ -150,23 +204,103 @@ class ScreensTest {
         Box(Modifier.padding(top = 24.dp)) { LogSheet(state, state.logs.first { it.id == "x1" }, {}, {}, {}) }
     }
 
-    @Test fun whoAreYou() = shot("who") {
-        WhoAreYou(players.map { if (it.id == "c") it.copy(name = "") else it }, false, {}, {})
+    @Test fun formerLogSheet() = shot("log-sheet-left") {
+        val left = state(4, left = setOf("b"))
+        Box(Modifier.padding(top = 24.dp)) { LogSheet(left, left.logs.first { it.id == "x1" }, {}, {}, {}) }
     }
+
+    @Test fun choosingAPet() {
+        var logged = ""
+        compose.setContent {
+            SicmatikTheme {
+                Main(state(8), home = { padding, _ -> HomeScreen(state(8), { t, p -> logged = p.id; LogEntry("new", p.id, "a", t, now) }, {}, {}, {}, {}, padding) }, group = {})
+            }
+        }
+        compose.onNode(hasText("Boncuk") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, false)).performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onRoot().captureRoboImage("build/shots/8-home-cat.png")
+        compose.onNodeWithContentDescription("Boncuk işedi, +1").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("bo", logged)
+    }
+
+    // --- first screen ----------------------------------------------------------------
+
+    @Composable private fun Hello(greeting: Greeting, task: Task = rememberTask(), retry: Boolean = false) = WelcomeScreen(greeting, task, {}, if (retry) ({}) else null)
+
+    @Test fun welcome() = shot("welcome") { Hello(Greeting()) }
+    @Test fun welcomeInvited() = shot("welcome-invited", dark = true) { Hello(Greeting(invited = true)) }
+    @Test fun welcomeAgain() = shot("welcome-again") { Hello(Greeting(again = true, unsent = 3)) }
+    @Test @Config(qualifiers = "en-rUS-w360dp-h700dp-xhdpi") fun welcomeEnglish() = shot("welcome-en") { Hello(Greeting()) }
+    @Test fun welcomeFailed() = shot("welcome-failed") {
+        Hello(Greeting(), rememberTask().also { it.error = R.string.no_connection }, retry = true)
+    }
+
+    // --- sheets ------------------------------------------------------------------------
+
+    @Composable private fun Sheet(content: @Composable () -> Unit) = Box(Modifier.padding(top = 24.dp)) { content() }
 
     @Test fun myProfile() = shot("my-profile") {
-        Box(Modifier.padding(top = 24.dp)) {
-            PlayerSheet(players[0], true, { _, _ -> }, null, {}) { PhoneSettings(PushPrefs(overtakes = false), "Jc", {}, {}) }
-        }
+        Sheet { ProfileSheet(everyone[0], { _, _, _ -> }, {}) { PhoneSettings(PushPrefs(overtakes = false), true, {}, {}, {}) } }
     }
 
-    @Test fun player() = shot("player") {
-        Box(Modifier.padding(top = 24.dp)) { PlayerSheet(players[1], false, { _, _ -> }, {}, {}, { Poke.Sent }) }
+    @Test fun pet() = shot("pet") { Sheet { ProfileSheet(everyone[3], { _, _, _ -> }, {}, {}) } }
+    @Test fun newPet() = shot("pet-new", dark = true) { Sheet { ProfileSheet(Player("", "", true, 0, "", 0, walks = false), { _, _, _ -> }, {}) } }
+
+    @Test fun friend() = shot("player") { Sheet { FriendSheet(everyone[1], { Poke.Sent }, {}, {}) } }
+    @Test fun former() = shot("player-left") { Sheet { FriendSheet(everyone[1].copy(leftAt = now), { Poke.Sent }, {}, {}) } }
+
+    @Test fun removing() {
+        var removed = 0
+        var closed = 0
+        compose.setContent {
+            SicmatikTheme(true) { Box(Modifier.fillMaxSize().background(palette.background)) { Sheet { FriendSheet(everyone[1], { Poke.Sent }, { removed++; if (removed == 1) throw IOException() }, { closed++ }) } } }
+        }
+        compose.onNodeWithText("Gruptan çıkar").performClick()
+        compose.onRoot().captureRoboImage("build/shots/player-removing.png")
+        assertEquals("asks first", 0, removed)
+        compose.onNodeWithText("Çıkar").performClick()
+        compose.onNodeWithText("Olmadı. İnternetini kontrol edip tekrar dene.").assertExists()
+        assertEquals("stays open when it failed", 0, closed)
+        compose.onNodeWithText("Çıkar").performClick()
+        compose.waitForIdle()
+        assertEquals(2 to 1, removed to closed)
+    }
+
+    @Test fun joining() {
+        var typed = ""
+        compose.setContent {
+            SicmatikTheme { Box(Modifier.fillMaxSize().background(palette.background)) { Sheet { JoinSheet(crew(4), "", { typed = it; throw ApiException(400, JSONObject("""{"data":{"group":{"code":"code_unknown"}}}""")) }, {}) } } }
+        }
+        compose.onNode(hasSetTextAction()).performTextInput("k7rw x4pm")
+        compose.onNode(hasText("Katıl") and hasClickAction()).performClick()
+        compose.onNodeWithText("Böyle bir kod yok. Değişmiş olabilir, arkadaşına sor.").assertExists()
+        assertEquals("K7RW X4PM", typed)
+        compose.onRoot().captureRoboImage("build/shots/join.png")
+    }
+
+    @Test fun joiningWithPets() = shot("join-pets") {
+        val home = Crew.of(crew(1).group, "a", listOf(everyone[0], everyone[3], everyone[6]))!!
+        Sheet { JoinSheet(home, "K7RWX4PM", {}, {}) }
+    }
+
+    @Test fun groupSettings() {
+        var saved = ""
+        compose.setContent {
+            SicmatikTheme { Box(Modifier.fillMaxSize().background(palette.background)) { Sheet { GroupSettingsSheet(crew(4, "Üç Silahşor").group, now, { n, z -> saved = "$n $z" }, {}) } } }
+        }
+        compose.onRoot().captureRoboImage("build/shots/group-settings.png")
+        val search = compose.onNode(hasSetTextAction() and hasText("Şehir ara"))
+        search.performTextInput("new y")
+        compose.onRoot().captureRoboImage("build/shots/group-settings-search.png")
+        compose.onNodeWithText("New York (UTC-05:00)").performClick()
+        compose.onNodeWithText("Kaydet").performClick()
+        compose.waitForIdle()
+        assertEquals("Üç Silahşor America/New_York", saved)
     }
 
     @Test fun poked() {
         compose.setContent {
-            SicmatikTheme(true) { Box(Modifier.fillMaxSize().background(palette.background).padding(top = 24.dp)) { PlayerSheet(players[1], false, { _, _ -> }, {}, {}, { Poke.Sent }) } }
+            SicmatikTheme(true) { Box(Modifier.fillMaxSize().background(palette.background).padding(top = 24.dp)) { FriendSheet(everyone[1], { Poke.Sent }, {}, {}) } }
         }
         compose.onNodeWithText("Dürt").performClick()
         compose.mainClock.advanceTimeBy(2_000)
@@ -176,7 +310,7 @@ class ScreensTest {
 
     @Test fun poking() {
         compose.setContent {
-            SicmatikTheme { Box(Modifier.fillMaxSize().background(palette.background).padding(top = 24.dp)) { PlayerSheet(players[1], false, { _, _ -> }, {}, {}, { Poke.TooSoon(9_600) }) } }
+            SicmatikTheme { Box(Modifier.fillMaxSize().background(palette.background).padding(top = 24.dp)) { FriendSheet(everyone[1], { Poke.TooSoon(9_600) }, {}, {}) } }
         }
         compose.mainClock.autoAdvance = false
         compose.onNodeWithText("Dürt").performClick()

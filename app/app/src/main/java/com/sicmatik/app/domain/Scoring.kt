@@ -19,9 +19,13 @@ data class WeekResult(val week: LocalDate, val standings: List<Standing>) {
 }
 
 object Scoring {
-    /** Best first. Players on equal points keep their fixed order, so the podium doesn't flicker. */
-    fun standings(players: Collection<Player>, logs: Collection<LogEntry>): List<Standing> {
+    /**
+     * Best first. Players on equal points keep their fixed order, so the podium doesn't flicker.
+     * Someone who left the group is only in it if they scored.
+     */
+    fun standings(everyone: Collection<Player>, logs: Collection<LogEntry>): List<Standing> {
         val counted = logs.filter { !it.deleted && !it.rejected }.groupBy { it.playerId }
+        val players = everyone.filter { !it.hasLeft || it.id in counted }
         val counts = players.associate { p ->
             val mine = counted[p.id].orEmpty()
             val shits = mine.count { it.type == LogType.Shit }
@@ -46,16 +50,16 @@ object Scoring {
             }
     }
 
-    fun week(players: Collection<Player>, logs: Collection<LogEntry>, week: LocalDate): List<Standing> {
-        val range = Weeks.millis(week) until Weeks.endMillis(week)
+    fun week(players: Collection<Player>, logs: Collection<LogEntry>, weeks: Weeks, week: LocalDate): List<Standing> {
+        val range = weeks.millis(week) until weeks.endMillis(week)
         return standings(players, logs.filter { it.at in range })
     }
 
     /** Finished weeks that had at least one log, newest first. */
-    fun history(players: Collection<Player>, logs: Collection<LogEntry>, now: Long): List<WeekResult> {
-        val current = Weeks.startOf(now)
+    fun history(players: Collection<Player>, logs: Collection<LogEntry>, weeks: Weeks, now: Long): List<WeekResult> {
+        val current = weeks.startOf(now)
         return logs.filter { !it.deleted && !it.rejected }
-            .groupBy { Weeks.startOf(it.at) }
+            .groupBy { weeks.startOf(it.at) }
             .filterKeys { it < current }
             .toSortedMap(reverseOrder())
             .map { (week, entries) -> WeekResult(week, standings(players, entries)) }

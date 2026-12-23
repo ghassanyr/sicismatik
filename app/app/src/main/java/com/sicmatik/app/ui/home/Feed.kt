@@ -107,7 +107,7 @@ fun FeedRow(
         }
         Column(Modifier.weight(1f).padding(start = 2.dp)) {
             Text(
-                didIt(player.name.ifBlank { stringResource(R.string.free_spot) }, entry.type),
+                didIt(player.name.ifBlank { stringResource(R.string.nameless) }, entry.type),
                 style = MaterialTheme.typography.titleMedium, color = palette.text,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )

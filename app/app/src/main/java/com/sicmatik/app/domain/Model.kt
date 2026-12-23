@@ -1,6 +1,9 @@
 package com.sicmatik.app.domain
 
-/** Points must match the week_scores view on the server. */
+import java.time.DateTimeException
+import java.time.ZoneId
+
+/** Points must match POINTS in the server's push.js. */
 enum class LogType(val wire: String, val points: Int) {
     Shit("shit", 3),
     Piss("piss", 1);
@@ -18,16 +21,45 @@ enum class LogSize(val wire: String) {
     }
 }
 
+/** A private group. Only its members can see each other. */
+data class Group(
+    val id: String,
+    /** Empty until someone gives it one. */
+    val name: String,
+    val timezone: String,
+    val inviteCode: String,
+) {
+    /** Decides when a week starts and ends, for everyone in the group. */
+    val zone: ZoneId = try {
+        ZoneId.of(timezone)
+    } catch (_: DateTimeException) {
+        ZoneId.of("Europe/Istanbul") // a zone this phone has never heard of
+    }
+
+    companion object {
+        /** People and pets together. The server decides, this only saves asking it. */
+        const val LIMIT = 8
+    }
+}
+
+/** A seat in a group. Someone who changes groups gets another one, and the old one keeps its logs. */
 data class Player(
     val id: String,
     val name: String,
-    val isDog: Boolean,
+    val isPet: Boolean,
     val color: Int,
     /** File name on the server, empty when there is no photo. */
     val photo: String,
     val position: Int,
+    val group: String = "",
+    /** The account it belongs to. Empty for pets, and for someone from before there were accounts. */
+    val user: String = "",
+    /** When they left the group, or null while they are in it. */
+    val leftAt: Long? = null,
+    /** A pet that has to go out, so there are reminders about it. */
+    val walks: Boolean = false,
 ) {
-    val isFree get() = name.isBlank()
+    val hasLeft get() = leftAt != null
 }
 
 /** Anything that is saved on the phone first and sent to the server later. */
@@ -45,7 +77,7 @@ interface Syncable {
 data class LogEntry(
     override val id: String,
     val playerId: String,
-    /** Whose phone it came from. Differs from [playerId] when someone logs for the dog. */
+    /** Whose phone it came from. Differs from [playerId] when someone logs for a pet. */
     val byId: String,
     val type: LogType,
     val at: Long,

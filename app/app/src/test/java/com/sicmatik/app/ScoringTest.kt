@@ -1,5 +1,7 @@
 package com.sicmatik.app
 
+import com.sicmatik.app.domain.Crew
+import com.sicmatik.app.domain.Group
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.LogType.Piss
@@ -9,6 +11,7 @@ import com.sicmatik.app.domain.Scoring
 import com.sicmatik.app.domain.Weeks
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,6 +22,7 @@ class ScoringTest {
     private val b = Player("b", "B", false, 0, "", 2)
     private val jc = Player("jc", "Jc", true, 0, "", 4)
     private val players = listOf(a, b, jc)
+    private val weeks = Weeks(ZoneId.of("Europe/Istanbul"))
     private var n = 0
     private fun log(p: Player, type: LogType, at: String = "2026-06-10T12:00:00Z") =
         LogEntry("${n++}", p.id, p.id, type, Instant.parse(at).toEpochMilli())
@@ -42,17 +46,48 @@ class ScoringTest {
     }
 
     @Test fun `the week turns at Monday midnight in Istanbul`() {
-        fun week(t: String) = Weeks.startOf(Instant.parse(t).toEpochMilli())
+        fun week(t: String) = weeks.startOf(Instant.parse(t).toEpochMilli())
         assertEquals(LocalDate.of(2026, 6, 1), week("2026-06-07T20:59:59.999Z"))
         assertEquals(LocalDate.of(2026, 6, 8), week("2026-06-07T21:00:00Z"))
         val logs = listOf(log(a, Shit, "2026-06-07T20:59:59Z"), log(b, Piss, "2026-06-07T21:00:00Z"))
-        assertEquals("b", Scoring.week(players, logs, LocalDate.of(2026, 6, 8)).first().player.id)
+        assertEquals("b", Scoring.week(players, logs, weeks, LocalDate.of(2026, 6, 8)).first().player.id)
     }
 
     @Test fun `history leaves out the running week and empty weeks`() {
         val logs = listOf(log(a, Shit, "2026-05-20T12:00:00Z"), log(b, Shit, "2026-06-03T12:00:00Z"), log(b, Piss))
-        val h = Scoring.history(players, logs, Instant.parse("2026-06-10T13:00:00Z").toEpochMilli())
+        val h = Scoring.history(players, logs, weeks, Instant.parse("2026-06-10T13:00:00Z").toEpochMilli())
         assertEquals(listOf("2026-06-01", "2026-05-18"), h.map { it.week.toString() })
         assertEquals(listOf("b"), h.first().winners.map { it.player.id })
+    }
+
+    @Test fun `another group's week turns on its own clock, also when that one changes`() {
+        val newYork = Weeks(ZoneId.of("America/New_York"))
+        fun week(t: String) = newYork.startOf(Instant.parse(t).toEpochMilli())
+        assertEquals(LocalDate.of(2026, 6, 1), week("2026-06-08T03:59:59Z"))
+        assertEquals(LocalDate.of(2026, 6, 8), week("2026-06-08T04:00:00Z"))
+        assertEquals("winter time", LocalDate.of(2026, 11, 2), week("2026-11-09T04:59:59Z"))
+        assertEquals("the week the clock goes back is an hour longer", 169 * 3_600_000L, LocalDate.of(2026, 10, 26).let { newYork.endMillis(it) - newYork.millis(it) })
+    }
+
+    @Test fun `someone who left only shows in weeks they scored in`() {
+        val gone = b.copy(leftAt = 1)
+        val everyone = listOf(a, gone, jc)
+        val logs = listOf(log(gone, Shit, "2026-05-20T12:00:00Z"), log(a, Piss, "2026-05-20T12:00:00Z"), log(a, Piss, "2026-06-03T12:00:00Z"))
+        val h = Scoring.history(everyone, logs, weeks, Instant.parse("2026-06-10T13:00:00Z").toEpochMilli())
+        assertEquals(listOf(listOf("a", "jc"), listOf("b", "a", "jc")), h.map { w -> w.standings.map { it.player.id } })
+        assertEquals("and can still have won", listOf("b"), h.last().winners.map { it.player.id })
+    }
+
+    private fun crew(vararg players: Player) = Crew.of(Group("g", "", "Europe/Istanbul", "CODE"), "a", players.toList())
+
+    @Test fun `your own seats in earlier groups are yours, but not part of this one`() {
+        val before = Player("old", "A", false, 0, "", 1, group = "other", user = "ua", leftAt = 1)
+        val me = a.copy(group = "g", user = "ua"); val friend = b.copy(group = "g", user = "ub", leftAt = 1); val pet = jc.copy(group = "g")
+        val crew = crew(me, before, friend, pet)!!
+        assertEquals(listOf("a", "b", "jc"), crew.everyone.map { it.id })
+        assertEquals(listOf("a", "jc"), crew.members.map { it.id })
+        assertEquals(listOf("a", "old"), crew.mine(listOf(log(me, Shit), log(before, Shit), log(friend, Shit), log(pet, Shit))).map { it.playerId })
+        assertEquals("not known until your seat is", null, crew(before, friend))
+        assertEquals("an unknown time zone is no reason to crash", "Europe/Istanbul", crew.group.copy(timezone = "Mars/Base").zone.id)
     }
 }

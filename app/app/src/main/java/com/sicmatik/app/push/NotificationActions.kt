@@ -35,7 +35,8 @@ class NotificationActions : BroadcastReceiver() {
             Notifications.remove(app, tag)
             return
         }
-        val player = repository.players.value.find { it.id == (intent.getStringExtra(PLAYER) ?: repository.me.value) } ?: return
+        val crew = repository.crew.value ?: return
+        val player = crew.members.find { it.id == (intent.getStringExtra(PLAYER) ?: crew.me) } ?: return
         val entry = repository.add(LogType.of(intent.getStringExtra(TYPE).orEmpty()), player.id)
         Notifications.showLogged(app, tag, player, entry)
     }

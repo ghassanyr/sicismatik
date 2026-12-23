@@ -68,7 +68,7 @@ private val Minutes = listOf(1, 3, 5, 10, 20, 30, 45)
 private const val NOTE_LIMIT = 140
 private const val OLDEST = 48 * 3_600_000L
 
-/** Everything about one log. You can change your own and the dog's, and react to the rest. */
+/** Everything about one log. You can change your own and a pet's, and react to the rest. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LogSheet(
@@ -78,8 +78,8 @@ fun LogSheet(
     onReact: (String?) -> Unit,
     onDelete: () -> Unit,
 ) {
-    val player = state.players.find { it.id == entry.playerId } ?: return
-    val editable = player.id == state.me || player.isDog
+    val player = state.crew.find(entry.playerId) ?: return
+    val editable = player.id == state.me || (player.isPet && !player.hasLeft)
     val haptics = rememberHaptics()
     var editingTime by remember { mutableStateOf(false) }
     val zone = ZoneId.systemDefault()
@@ -99,8 +99,8 @@ fun LogSheet(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Avatar(player, 60.dp)
             Column(Modifier.weight(1f)) {
-                Text(didIt(player.name, entry.type), style = MaterialTheme.typography.headlineMedium, color = palette.text)
-                val by = state.players.find { it.id == entry.byId }?.takeIf { it.id != player.id }
+                Text(didIt(player.name.ifBlank { stringResource(R.string.nameless) }, entry.type), style = MaterialTheme.typography.headlineMedium, color = palette.text)
+                val by = state.crew.find(entry.byId)?.takeIf { it.id != player.id }
                 Text(
                     listOfNotNull(dayName(day, today), clock(entry.at), by?.let { stringResource(R.string.logged_by, it.name) }).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = palette.faint,
@@ -213,7 +213,7 @@ private fun ReactionRow(state: AppState, given: List<Reaction>, onReact: (String
                 ) { Text(emoji, style = MaterialTheme.typography.titleLarge) }
             }
         }
-        val others = given.mapNotNull { r -> state.players.find { it.id == r.playerId }?.let { "${r.emoji} ${it.name}" } }
+        val others = given.mapNotNull { r -> state.crew.find(r.playerId)?.let { "${r.emoji} ${it.name}" } }
         if (others.isNotEmpty()) {
             Text(others.joinToString("   "), style = MaterialTheme.typography.bodyMedium, color = palette.faint)
         }

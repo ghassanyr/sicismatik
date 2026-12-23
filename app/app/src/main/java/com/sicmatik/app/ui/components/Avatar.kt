@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
@@ -31,6 +33,7 @@ import com.sicmatik.app.R
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.ui.theme.Baloo
+import com.sicmatik.app.ui.theme.palette
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -40,7 +43,7 @@ import kotlinx.coroutines.withContext
 /** Profile photos, kept on the phone. A new photo gets a new file name, so these never go stale. */
 class PhotoStore(context: Context, private val repository: Repository) {
     private val dir = File(context.cacheDir, "photos")
-    private val memory = LruCache<String, ImageBitmap>(8)
+    private val memory = LruCache<String, ImageBitmap>(12)
 
     fun cached(player: Player): ImageBitmap? = if (player.photo.isEmpty()) null else memory[player.photo]
 
@@ -65,31 +68,47 @@ class PhotoStore(context: Context, private val repository: Repository) {
         }
     }
 
+    fun clear() {
+        memory.evictAll()
+        dir.deleteRecursively()
+    }
+
     private fun show(player: Player, jpeg: ByteArray) =
         BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap()?.also { memory.put(player.photo, it) }
 }
 
 val LocalPhotos = staticCompositionLocalOf<PhotoStore?> { null }
 
+/** A pet that has to be taken out is a dog. The others could be anything. */
+fun petPicture(pet: Player): Int = if (pet.walks) R.drawable.ic_dog else R.drawable.ic_paw
+
+fun initial(player: Player): String = player.name.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "?" }
+
 /** Readable ink for text on a player's colour. */
 fun inkOn(color: Color): Color = if (color.luminance() > 0.35f) Color(0xFF43281A) else Color.White
+
+/** Someone who left has no colour any more. */
+fun colorOf(player: Player): Color = if (player.hasLeft) Color(0xFFB3ACA6) else Color(player.color)
+
+private val Greyed = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
 @Composable
 fun Avatar(player: Player, size: Dp, modifier: Modifier = Modifier) {
     val photos = LocalPhotos.current
     val photo by produceState(photos?.cached(player), player.photo, photos) { value = photos?.load(player) }
-    val color = Color(player.color)
+    val color = colorOf(player)
+    val filter = if (player.hasLeft) Greyed else null
 
     Box(modifier.size(size).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
         val bitmap = photo
         when {
-            bitmap != null -> Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            player.isDog -> {
-                Box(Modifier.fillMaxSize().background(Color(0xFFFFE9BD)))
-                Image(painterResource(R.drawable.ic_dog), null, Modifier.size(size * 0.86f))
+            bitmap != null -> Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = filter)
+            player.isPet -> {
+                Box(Modifier.fillMaxSize().background(if (player.hasLeft) palette.line else Color(0xFFFFE9BD)))
+                Image(painterResource(petPicture(player)), null, Modifier.size(size * 0.86f), colorFilter = filter)
             }
             else -> Text(
-                if (player.isFree) "?" else player.name.trim().take(1).uppercase(Locale.getDefault()),
+                initial(player),
                 color = inkOn(color),
                 style = TextStyle(
                     fontFamily = Baloo, fontWeight = FontWeight(800),

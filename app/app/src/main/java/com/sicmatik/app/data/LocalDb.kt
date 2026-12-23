@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.sicmatik.app.domain.Group
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
@@ -12,7 +13,7 @@ import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reaction
 
 /** The phone's own copy of everything, so the app opens instantly and works offline. */
-class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelper(context, name, null, 1) {
+class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelper(context, name, null, 2) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.enableWriteAheadLogging()
@@ -31,13 +32,22 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
                updated TEXT NOT NULL)""",
         )
         db.execSQL(
-            """CREATE TABLE players (id TEXT PRIMARY KEY, name TEXT NOT NULL, dog INTEGER NOT NULL,
-               color INTEGER NOT NULL, photo TEXT NOT NULL, position INTEGER NOT NULL)""",
+            """CREATE TABLE players (id TEXT PRIMARY KEY, name TEXT NOT NULL, pet INTEGER NOT NULL,
+               color INTEGER NOT NULL, photo TEXT NOT NULL, position INTEGER NOT NULL, grp TEXT NOT NULL,
+               user TEXT NOT NULL, left_at INTEGER, walks INTEGER NOT NULL)""",
         )
+        db.execSQL("CREATE TABLE groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, timezone TEXT NOT NULL, code TEXT NOT NULL)")
         db.execSQL("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    /** Version 1 was from before there were accounts. The server hands everything over after signing in. */
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        for (table in listOf("logs", "reactions", "players", "kv")) db.execSQL("DROP TABLE $table")
+        onCreate(db)
+    }
+
+    /** Someone else's phone from here on. */
+    fun clear() = transaction { for (table in listOf("logs", "reactions", "players", "groups", "kv")) delete(table, null, null) }
 
     fun logs(): List<LogEntry> = all("logs") {
         LogEntry(
@@ -56,8 +66,14 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
     }
 
     fun players(): List<Player> = all("players") {
-        Player(text("id"), text("name"), flag("dog"), int("color"), text("photo"), int("position"))
+        Player(
+            id = text("id"), name = text("name"), isPet = flag("pet"), color = int("color"), photo = text("photo"),
+            position = int("position"), group = text("grp"), user = text("user"),
+            leftAt = getColumnIndexOrThrow("left_at").let { if (isNull(it)) null else getLong(it) }, walks = flag("walks"),
+        )
     }
+
+    fun group(): Group? = all("groups") { Group(text("id"), text("name"), text("timezone"), text("code")) }.firstOrNull()
 
     fun saveLogs(entries: Collection<LogEntry>) = save("logs", entries) {
         put("id", it.id); put("player", it.playerId); put("by", it.byId); put("type", it.type.wire)
@@ -71,10 +87,24 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
         put("deleted", it.deleted); put("rev", it.rev); put("on_server", it.onServer); put("updated", it.updated)
     }
 
-    fun savePlayers(entries: Collection<Player>) = save("players", entries) {
-        put("id", it.id); put("name", it.name); put("dog", it.isDog); put("color", it.color)
-        put("photo", it.photo); put("position", it.position)
+    /** Takes the place of everyone who was there. */
+    fun savePlayers(entries: Collection<Player>) = transaction {
+        delete("players", null, null)
+        save("players", entries) {
+            put("id", it.id); put("name", it.name); put("pet", it.isPet); put("color", it.color)
+            put("photo", it.photo); put("position", it.position); put("grp", it.group)
+            put("user", it.user); put("left_at", it.leftAt); put("walks", it.walks)
+        }
     }
+
+    fun saveGroup(group: Group) = transaction {
+        delete("groups", null, null)
+        save("groups", listOf(group)) { put("id", it.id); put("name", it.name); put("timezone", it.timezone); put("code", it.inviteCode) }
+    }
+
+    fun deleteLogs(ids: Collection<String>) = transaction { for (id in ids) delete("logs", "id = ?", arrayOf(id)) }
+
+    fun deleteReactions(ids: Collection<String>) = transaction { for (id in ids) delete("reactions", "id = ?", arrayOf(id)) }
 
     operator fun get(key: String): String? =
         readableDatabase.rawQuery("SELECT v FROM kv WHERE k = ?", arrayOf(key)).use {
@@ -96,10 +126,14 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
 
     private fun <T> save(table: String, items: Collection<T>, fill: ContentValues.(T) -> Unit) {
         if (items.isEmpty()) return
+        transaction { items.forEach { replaceOrThrow(table, null, ContentValues().apply { fill(it) }) } }
+    }
+
+    private fun transaction(work: SQLiteDatabase.() -> Unit) {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            items.forEach { db.replaceOrThrow(table, null, ContentValues().apply { fill(it) }) }
+            db.work()
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()

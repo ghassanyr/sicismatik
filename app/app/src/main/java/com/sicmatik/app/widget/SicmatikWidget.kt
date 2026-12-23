@@ -106,12 +106,11 @@ private suspend fun loadPhotos(state: WidgetState?, load: suspend (Player) -> Im
 private val Context.repository get() = (applicationContext as SicmatikApp).repository
 
 private fun currentState(r: Repository) = WidgetState.of(
-    r.players.value, r.logs.value.values, r.me.value, r.widgetForDog.value, r.widgetUndo.value,
-    System.currentTimeMillis(),
+    r.crew.value, r.logs.value.values, r.widgetFor.value, r.widgetUndo.value, System.currentTimeMillis(),
 )
 
 private fun widgetStates(r: Repository): Flow<WidgetState?> =
-    combine(r.players, r.logs, r.me, r.widgetForDog, r.widgetUndo) { _, _, _, _, _ -> currentState(r) }.distinctUntilChanged()
+    combine(r.crew, r.logs, r.widgetFor, r.widgetUndo) { _, _, _, _ -> currentState(r) }.distinctUntilChanged()
 
 /** Redraws the widget whenever something it shows changes, wherever the change came from. */
 suspend fun keepWidgetFresh(context: Context, repository: Repository) {
@@ -204,7 +203,7 @@ private fun Wide(state: WidgetState, photos: Map<String, Bitmap>) {
     }
 }
 
-/** With everyone who isn't on the throne lined up below it. */
+/** With the next few who aren't on the throne lined up below it. */
 @Composable
 private fun Tall(state: WidgetState, photos: Map<String, Bitmap>) {
     Column(GlanceModifier.fillMaxSize()) {
@@ -256,7 +255,8 @@ private fun ThroneLine(state: WidgetState) {
 private fun Switch(state: WidgetState, photos: Map<String, Bitmap>, showName: Boolean, modifier: GlanceModifier = GlanceModifier) {
     val context = LocalContext.current
     Row(
-        modifier.height(30.dp)
+        if (!state.canSwitch) modifier.height(30.dp).clickable(openApp())
+        else modifier.height(30.dp)
             .clickable(actionRunCallback<SwitchPlayer>())
             .semantics { contentDescription = context.getString(R.string.widget_switch, state.player.name) },
         horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
@@ -266,8 +266,10 @@ private fun Switch(state: WidgetState, photos: Map<String, Bitmap>, showName: Bo
             Spacer(GlanceModifier.width(5.dp))
             Text(state.player.name, style = TextStyle(Ink, 13.sp, FontWeight.Bold), maxLines = 1, modifier = GlanceModifier.defaultWeight())
         }
-        Spacer(GlanceModifier.width(3.dp))
-        Image(ImageProvider(R.drawable.ic_swap), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(Faint))
+        if (state.canSwitch) {
+            Spacer(GlanceModifier.width(3.dp))
+            Image(ImageProvider(R.drawable.ic_swap), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(Faint))
+        }
     }
 }
 
@@ -282,10 +284,10 @@ private fun Face(player: Player, photos: Map<String, Bitmap>, size: Int) {
 private fun Others(state: WidgetState, photos: Map<String, Bitmap>) {
     val context = LocalContext.current
     Row(GlanceModifier.fillMaxWidth().height(30.dp).clickable(openApp())) {
-        for (s in state.standings - state.leaders.toSet()) {
+        for (s in state.runnersUp) {
             Row(
                 GlanceModifier.defaultWeight().fillMaxHeight()
-                    .semantics { contentDescription = "${s.player.name.ifBlank { context.getString(R.string.free_spot) }}: ${s.points}" },
+                    .semantics { contentDescription = "${s.player.name.ifBlank { context.getString(R.string.nameless) }}: ${s.points}" },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
             ) {
                 Face(s.player, photos, 22)
@@ -372,7 +374,9 @@ class SwitchPlayer : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val repository = context.repository
         repository.awaitReady()
-        repository.setWidgetForDog(!repository.widgetForDog.value)
+        // You, then each pet, then you again.
+        val pets = repository.crew.value?.pets.orEmpty()
+        repository.setWidgetFor(pets.getOrNull(pets.indexOfFirst { it.id == repository.widgetFor.value } + 1)?.id)
         SicmatikWidget().updateAll(context)
     }
 }
