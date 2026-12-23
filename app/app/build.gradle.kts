@@ -16,8 +16,9 @@ val keystore = Properties().apply {
  * It is in google-services.json once Google is switched on in the Firebase console, under Authentication.
  */
 fun googleClientId(): String {
-    val file = file("google-services.json").takeIf { it.exists() } ?: return ""
-    val clients = (JsonSlurper().parse(file) as Map<*, *>)["client"] as List<*>
+    // Read this way, Gradle notices when the file changes. With plain file access it goes on with what it had.
+    val text = providers.fileContents(layout.projectDirectory.file("google-services.json")).asText.orNull ?: return ""
+    val clients = (JsonSlurper().parseText(text) as Map<*, *>)["client"] as List<*>
     return clients.asSequence().flatMap { (it as Map<*, *>)["oauth_client"] as? List<*> ?: emptyList<Any>() }
         .map { it as Map<*, *> }.firstOrNull { it["client_type"] == 3 }?.get("client_id") as String? ?: ""
 }
