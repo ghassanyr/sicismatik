@@ -116,6 +116,7 @@ fun PlayerSheet(
     onSave: suspend (name: String, photo: ByteArray?) -> Unit,
     onBecome: (() -> Unit)?,
     onDone: () -> Unit,
+    extra: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -190,6 +191,7 @@ fun PlayerSheet(
         if (onBecome != null && !isMe && !player.isDog && !player.isFree) {
             Pill(onBecome, Modifier.fillMaxWidth()) { Text(stringResource(R.string.this_is_me)) }
         }
+        extra()
     }
 }
 

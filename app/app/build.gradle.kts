@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.google.services)
 }
 
 val keystore = Properties().apply {
@@ -21,11 +22,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.sicmatik.app"
+        applicationId = "com.sicismatik.app" // as registered in Firebase
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
         buildConfigField("String", "SERVER", "\"https://77.42.73.172:8443\"")
         buildConfigField("String", "GROUP_KEY", "\"${secrets.getProperty("groupKey", "")}\"")
     }
@@ -92,6 +93,9 @@ dependencies {
     implementation(libs.okhttp.sse)
     implementation(libs.work)
     implementation(libs.profileinstaller)
+    implementation(libs.glance.appwidget)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

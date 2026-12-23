@@ -33,6 +33,11 @@ class TestServer(private val port: Int) {
         error("server did not start: ${log.readText()}")
     }
 
+    /** Every registered phone with its three notification switches, straight from the database. */
+    fun devices(): List<String> =
+        ProcessBuilder("sqlite3", "-readonly", "$dir/data.db", "select token||' '||logs||overtakes||results from devices order by token")
+            .start().inputStream.bufferedReader().readLines()
+
     fun stop() {
         process?.run { destroy(); waitFor() }
     }

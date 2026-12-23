@@ -39,6 +39,9 @@ class ApiException(val status: Int, private val body: JSONObject?) : IOException
         body?.optJSONObject("data")?.optJSONObject(field)?.optString("code")
 }
 
+/** What this phone wants to be notified about. */
+data class PushPrefs(val logs: Boolean = true, val overtakes: Boolean = true, val results: Boolean = true)
+
 sealed interface LiveEvent {
     /** The connection is up. Anything missed before this needs a normal sync. */
     data object Connected : LiveEvent
@@ -87,6 +90,13 @@ class Api(
             if (photoJpeg != null) addFormDataPart("photo", "photo.jpg", photoJpeg.toRequestBody("image/jpeg".toMediaType()))
         }.build()
         return player(call { url(api("collections/players/records/$id")).patch(body) })
+    }
+
+    /** Tells the server where to send this phone's push messages. */
+    suspend fun registerDevice(token: String, playerId: String, wants: PushPrefs) {
+        val body = JSONObject().put("token", token).put("player", playerId)
+            .put("logs", wants.logs).put("overtakes", wants.overtakes).put("results", wants.results)
+        call { post("sicmatik/device", body) }
     }
 
     suspend fun photo(playerId: String, fileName: String): ByteArray = withContext(Dispatchers.IO) {

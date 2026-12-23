@@ -9,6 +9,9 @@ coroutines = "1.11.0"
 okhttp = "5.5.1"
 work = "2.12.0"
 profileinstaller = "1.4.1"
+glance = "1.2.0"
+firebaseBom = "35.3.0"
+googleServices = "4.6.0"
 junit = "4.13.2"
 robolectric = "4.18.1"
 roborazzi = "1.82.0"
@@ -29,6 +32,9 @@ okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okhttp-sse = { module = "com.squareup.okhttp3:okhttp-sse", version.ref = "okhttp" }
 work = { module = "androidx.work:work-runtime", version.ref = "work" }
 profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
+glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
+firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
+firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
@@ -36,4 +42,5 @@ roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

@@ -1,5 +1,11 @@
 package com.sicmatik.app.ui
 
+import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,6 +44,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,6 +52,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sicmatik.app.R
 import com.sicmatik.app.data.Repository
@@ -60,12 +68,14 @@ import com.sicmatik.app.ui.components.squishy
 import com.sicmatik.app.ui.crowns.CrownsScreen
 import com.sicmatik.app.ui.home.HomeScreen
 import com.sicmatik.app.ui.home.LogSheet
+import com.sicmatik.app.ui.profile.PhoneSettings
 import com.sicmatik.app.ui.profile.PlayerSheet
 import com.sicmatik.app.ui.profile.WhoAreYou
 import com.sicmatik.app.ui.stats.StatsScreen
 import com.sicmatik.app.ui.theme.Motion
 import com.sicmatik.app.ui.theme.PillShape
 import com.sicmatik.app.ui.theme.palette
+import com.sicmatik.app.widget.SicmatikWidgetReceiver
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -115,6 +125,7 @@ fun App(repository: Repository, photos: PhotoStore) {
             LaunchedEffect(Unit) { load() }
             WhoAreYou(players, failed, onRetry = { load() }) { if (it.isFree) openPlayer = it else repository.choosePlayer(it.id) }
         } else {
+            AskForNotifications(repository)
             Main(
                 state,
                 home = { padding ->
@@ -166,9 +177,35 @@ fun App(repository: Repository, photos: PhotoStore) {
                     },
                     onBecome = { repository.choosePlayer(player.id); close() },
                     onDone = close,
+                    extra = {
+                        if (player.id == me) {
+                            val prefs by repository.pushPrefs.collectAsStateWithLifecycle()
+                            val context = LocalContext.current
+                            val widgets = remember { GlanceAppWidgetManager(context) }
+                            val canPin = remember { AppWidgetManager.getInstance(context)?.isRequestPinAppWidgetSupported == true }
+                            PhoneSettings(
+                                prefs, repository::setPushPrefs,
+                                onAddWidget = if (!canPin) null else {
+                                    { scope.launch { widgets.requestPinGlanceAppWidget(SicmatikWidgetReceiver::class.java) } }
+                                },
+                            )
+                        }
+                    },
                 )
             }
         }
+    }
+}
+
+/** Once, as soon as you are in. After that it is up to the switches in your profile. */
+@Composable
+private fun AskForNotifications(repository: Repository) {
+    if (Build.VERSION.SDK_INT < 33) return
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        val granted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!granted && repository.firstTime("ask_notifications")) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.sicmatik.app.data.PushPrefs
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
@@ -24,6 +25,7 @@ import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.Main
 import com.sicmatik.app.ui.home.HomeScreen
 import com.sicmatik.app.ui.home.LogSheet
+import com.sicmatik.app.ui.profile.PhoneSettings
 import com.sicmatik.app.ui.profile.PlayerSheet
 import com.sicmatik.app.ui.profile.WhoAreYou
 import com.sicmatik.app.ui.theme.SicmatikTheme
@@ -147,6 +149,12 @@ class ScreensTest {
 
     @Test fun whoAreYou() = shot("who") {
         WhoAreYou(players.map { if (it.id == "c") it.copy(name = "") else it }, false, {}, {})
+    }
+
+    @Test fun myProfile() = shot("my-profile") {
+        Box(Modifier.padding(top = 24.dp)) {
+            PlayerSheet(players[0], true, { _, _ -> }, null, {}) { PhoneSettings(PushPrefs(overtakes = false), {}, {}) }
+        }
     }
 
     @Test fun player() = shot("player") {

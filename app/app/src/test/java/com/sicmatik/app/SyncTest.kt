@@ -3,6 +3,7 @@ package com.sicmatik.app
 import androidx.test.core.app.ApplicationProvider
 import com.sicmatik.app.data.Api
 import com.sicmatik.app.data.LocalDb
+import com.sicmatik.app.data.PushPrefs
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.domain.LogType
 import kotlinx.coroutines.CoroutineScope
@@ -123,6 +124,7 @@ class SyncTest {
         a.repo.choosePlayer(one.id); b.repo.choosePlayer(two.id)
         a.goLive(); a.repo.live.first { it }
         val entry = a.repo.add(LogType.Shit, one.id)
+        a.repo.logs.first { it.getValue(entry.id).onServer }
         b.repo.sync()
         b.repo.react(entry.id, "👏"); b.repo.react(entry.id, "🔥")
         a.repo.reactions.first { r -> r.values.singleOrNull()?.emoji == "🔥" }
@@ -133,6 +135,37 @@ class SyncTest {
         b.repo.updatePlayer(one.id, "Işıl", jpeg)
         val changed = a.repo.players.first { it.first().name == "Işıl" }.first()
         assertTrue(a.repo.photo(changed.id, changed.photo).contentEquals(jpeg))
+    }
+
+    @Test fun `a reaction waits for its log instead of getting lost`() = check {
+        val a = Phone(); val b = Phone()
+        a.repo.sync(); b.repo.sync()
+        val (one, two) = a.repo.players.value
+        a.repo.choosePlayer(one.id); b.repo.choosePlayer(two.id)
+        server.stop()
+        val entry = a.repo.add(LogType.Shit, one.id)
+        server.start()
+        b.repo.react(entry.id, "🔥") // b's server has never heard of this log
+        assertTrue(b.repo.sync())
+        assertTrue(b.repo.reactions.value.values.single().rev > 0)
+        assertTrue(a.repo.sync())
+        assertTrue(b.repo.sync()); assertTrue(b.repo.sync())
+        assertTrue(a.repo.sync())
+        assertEquals("🔥", a.repo.reactions.value.values.single().emoji)
+    }
+
+    @Test fun `a phone registers for push once it knows whose it is, and again when something changes`() = check {
+        val a = Phone(); a.repo.sync()
+        a.repo.setPushToken("phone-a")
+        assertTrue(a.repo.sync())
+        assertEquals("nobody chosen yet", emptyList<String>(), server.devices())
+        a.repo.choosePlayer(a.repo.players.value.first().id); a.repo.sync()
+        assertEquals(listOf("phone-a 111"), server.devices())
+        server.stop()
+        a.repo.setPushPrefs(PushPrefs(logs = false)); assertFalse(a.repo.sync())
+        server.start()
+        assertTrue(a.repo.sync())
+        assertEquals("caught up after being offline", listOf("phone-a 011"), server.devices())
     }
 
     @Test fun `the live connection comes back after the server was away`() = check {

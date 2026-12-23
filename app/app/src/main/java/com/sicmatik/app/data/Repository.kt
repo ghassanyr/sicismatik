@@ -47,6 +47,8 @@ class Repository(
     private val _reactions = MutableStateFlow<Map<String, Reaction>>(emptyMap())
     private val _me = MutableStateFlow<String?>(null)
     private val _live = MutableStateFlow(false)
+    private val _pushPrefs = MutableStateFlow(PushPrefs())
+    private val _widgetForDog = MutableStateFlow(false)
     private val _ready = MutableStateFlow(false)
 
     val players: StateFlow<List<Player>> = _players
@@ -59,6 +61,14 @@ class Repository(
     /** True while the live connection is up. */
     val live: StateFlow<Boolean> = _live
 
+    val pushPrefs: StateFlow<PushPrefs> = _pushPrefs
+
+    /** The widget logs for the dog instead of for you. */
+    val widgetForDog: StateFlow<Boolean> = _widgetForDog
+
+    /** Logged from the widget a moment ago, so it can still offer to undo it. */
+    val widgetUndo = MutableStateFlow<String?>(null)
+
     /** True once the phone's own data has been read. */
     val ready: StateFlow<Boolean> = _ready
 
@@ -68,6 +78,8 @@ class Repository(
             _logs.value = db.logs().associateBy { it.id }
             _reactions.value = db.reactions().associateBy { it.id }
             _me.value = db["me"]
+            db["push_prefs"]?.split(',')?.let { (l, o, r) -> _pushPrefs.value = PushPrefs(l == "1", o == "1", r == "1") }
+            _widgetForDog.value = db["widget_dog"] == "1"
             _ready.value = true
             loaded.complete(Unit)
         }
@@ -77,7 +89,37 @@ class Repository(
 
     fun choosePlayer(id: String?) {
         _me.value = id
-        scope.launch(disk) { db["me"] = id }
+        scope.launch {
+            withContext(disk) { db["me"] = id }
+            sync()
+        }
+    }
+
+    fun setWidgetForDog(on: Boolean) {
+        _widgetForDog.value = on
+        scope.launch(disk) { db["widget_dog"] = if (on) "1" else "0" }
+    }
+
+    fun setPushPrefs(prefs: PushPrefs) {
+        _pushPrefs.value = prefs
+        scope.launch {
+            withContext(disk) {
+                db["push_prefs"] = listOf(prefs.logs, prefs.overtakes, prefs.results).joinToString(",") { if (it) "1" else "0" }
+            }
+            sync()
+        }
+    }
+
+    fun setPushToken(token: String) {
+        scope.launch {
+            withContext(disk) { db["push_token"] = token }
+            sync()
+        }
+    }
+
+    /** True the first time it is called, ever. */
+    suspend fun firstTime(what: String): Boolean = withContext(disk) {
+        (db["did_$what"] == null).also { if (it) db["did_$what"] = "1" }
     }
 
     fun add(type: LogType, playerId: String): LogEntry {
@@ -133,15 +175,33 @@ class Repository(
         return syncLock.withLock {
             try {
                 push(_logs, api::createLog, api::updateLog, api::log, ::settleLog) { it.copy(rev = 0, rejected = true) }
-                push(_reactions, api::createReaction, api::updateReaction, api::reaction, ::settleReaction) {
-                    it.copy(rev = 0, deleted = true)
-                }
+                push(
+                    _reactions, api::createReaction, api::updateReaction, api::reaction, ::settleReaction,
+                    // The server refuses a reaction to a log it hasn't got yet.
+                    canSend = { _logs.value[it.logId]?.onServer == true },
+                ) { it.copy(rev = 0, deleted = true) }
                 pull()
+                registerDevice()
                 true
             } catch (_: IOException) {
                 false
             }
         }
+    }
+
+    /** Only talks to the server when something about this phone changed. */
+    private suspend fun registerDevice() {
+        val playerId = _me.value ?: return
+        val token = withContext(disk) { db["push_token"] } ?: return
+        val prefs = _pushPrefs.value
+        val wanted = "$token $playerId $prefs"
+        if (withContext(disk) { db["push_sent"] } == wanted) return
+        try {
+            api.registerDevice(token, playerId, prefs)
+        } catch (e: ApiException) {
+            if (e.status != 400) throw e // refused for good, trying again won't help
+        }
+        withContext(disk) { db["push_sent"] = wanted }
     }
 
     /** Keeps the live connection open. Runs while the app is on screen. */
@@ -189,9 +249,10 @@ class Repository(
         update: suspend (T) -> T,
         fetch: suspend (String) -> T,
         settle: suspend (sent: T, saved: T) -> Unit,
+        canSend: (T) -> Boolean = { true },
         refuse: (T) -> T,
     ) {
-        for (item in state.value.values.filter { it.rev > 0 }) {
+        for (item in state.value.values.filter { it.rev > 0 && canSend(it) }) {
             val saved = try {
                 if (item.onServer) update(item) else create(item)
             } catch (e: ApiException) {

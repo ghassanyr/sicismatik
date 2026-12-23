@@ -4,13 +4,17 @@ import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
 import androidx.work.Configuration
+import com.google.firebase.messaging.FirebaseMessaging
 import com.sicmatik.app.data.Api
 import com.sicmatik.app.data.LocalDb
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.data.SyncWorker
+import com.sicmatik.app.push.Notifications
+import com.sicmatik.app.widget.keepWidgetFresh
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 open class SicmatikApp : Application(), Configuration.Provider {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -36,8 +40,16 @@ open class SicmatikApp : Application(), Configuration.Provider {
         saveToken = saveToken,
     )
 
+    /** Phones without Google services simply get no push messages. */
+    protected open fun startPush() {
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { repository.setPushToken(it) }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        Notifications.createChannels(this)
+        startPush()
+        scope.launch { keepWidgetFresh(this@SicmatikApp, repository) }
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
             object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) = repository.networkAvailable()

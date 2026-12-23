@@ -28,6 +28,8 @@ private val server = TestServer(18096)
 class LaunchTestApp : SicmatikApp() {
     override fun createApi(loadToken: () -> String?, saveToken: (String?) -> Unit) =
         Api(server.url, TestServer.KEY, Api.baseClient().build(), loadToken, saveToken)
+
+    override fun startPush() = repository.setPushToken("test-phone")
 }
 
 /** The real activity from a cold first start: take a free spot, log something, find it on the server. */
@@ -54,6 +56,7 @@ class LaunchTest {
                 val repository = ApplicationProvider.getApplicationContext<SicmatikApp>().repository
                 compose.waitUntil(10_000) { repository.logs.value.values.singleOrNull()?.rev == 0 }
                 assertEquals("Şükrü", repository.players.value.first().name)
+                assertEquals(listOf("test-phone 111"), server.devices())
             }
         } finally {
             server.destroy()

@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 if ! ./build.sh -q testClasspath > build/compile.log 2>&1; then
-  grep -E '^e:|error:|went wrong' -A3 build/compile.log | head -60
+  grep -E '^e:|error:|went wrong|^Only' -A3 build/compile.log | head -60 || echo "The build was stopped, most likely by its memory limit. Try again."
   exit 1
 fi
 
