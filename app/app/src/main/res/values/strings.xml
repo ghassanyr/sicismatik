@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Sıçmatik</string>
+    <string name="app_name" translatable="false">Sıçışmatik</string>
     <string name="home">Home</string>
     <string name="stats">Stats</string>
     <string name="crowns">Crowns</string>
