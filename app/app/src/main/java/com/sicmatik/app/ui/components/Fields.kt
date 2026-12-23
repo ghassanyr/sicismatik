@@ -52,6 +52,21 @@ fun LineField(
     )
 }
 
+/** Room for a few sentences. */
+@Composable
+fun TextArea(value: String, hint: String, onValue: (String) -> Unit) {
+    BasicTextField(
+        value, onValue,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.text),
+        cursorBrush = SolidColor(palette.text),
+        modifier = Modifier.fillMaxWidth().clip(CardShape).background(palette.card).padding(18.dp),
+        decorationBox = { field ->
+            if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = palette.faint)
+            field()
+        },
+    )
+}
+
 /** What a bottom sheet holds, clear of the keyboard and the navigation bar. */
 @Composable
 fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {

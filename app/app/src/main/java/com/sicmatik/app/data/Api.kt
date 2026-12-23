@@ -33,6 +33,8 @@ class ApiException(val status: Int, private val body: JSONObject?) : IOException
     fun codeFor(field: String): String? =
         body?.optJSONObject("data")?.optJSONObject(field)?.optString("code")
 
+    val needsTerms get() = codeFor("terms") == "terms_needed"
+
     companion object {
         const val SIGNED_OUT = 401
         const val TOO_MANY = 429
@@ -61,8 +63,8 @@ data class PushPrefs(
     }
 }
 
-/** Who is signed in, and the seat they have now. */
-data class Account(val user: String, val player: String)
+/** Who is signed in, the seat they have now, and whether they agreed to the terms as they are today. */
+data class Account(val user: String, val player: String, val agreed: Boolean)
 
 /** What came of poking someone. */
 sealed interface Poke {
@@ -97,9 +99,12 @@ class Api(
 ) {
     val signedIn get() = loadToken() != null
 
-    /** [idToken] is Google's word for who this is. The first time makes an account, with [name] in it. */
-    suspend fun signIn(idToken: String, name: String, timezone: String): Account = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("token", idToken).put("name", name).put("timezone", timezone)
+    /**
+     * [idToken] is Google's word for who this is. The first time makes an account, with [name] in it. That needs
+     * [agreed], and fails with [ApiException.needsTerms] without it.
+     */
+    suspend fun signIn(idToken: String, name: String, timezone: String, agreed: Boolean): Account = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("token", idToken).put("name", name).put("timezone", timezone).put("terms", if (agreed) TERMS else 0)
         send(Request.Builder().post("sicmatik/signin", body)).also { saveToken(it.getString("token")) }.let(::account)
     }
 
@@ -111,9 +116,29 @@ class Api(
         return account(answer)
     }
 
-    private fun account(json: JSONObject) = json.getJSONObject("record").let { Account(it.getString("id"), it.getString("player")) }
+    private fun account(json: JSONObject) =
+        json.getJSONObject("record").let { Account(it.getString("id"), it.getString("player"), it.optInt("terms_version") >= TERMS) }
+
+    /** For someone who already had an account when the terms changed. */
+    suspend fun agree() { call { post("sicmatik/terms", JSONObject().put("version", TERMS)) } }
 
     fun signOut() = saveToken(null)
+
+    /** Everything the server has about you, as a file to keep. */
+    suspend fun myData(): ByteArray = call { post("sicmatik/account/data", JSONObject()) }.toString(2).toByteArray()
+
+    /** There is no way back from this. */
+    suspend fun deleteAccount() { call { post("sicmatik/account/delete", JSONObject()) } }
+
+    /** The accounts you blocked. */
+    suspend fun blocked(): Set<String> = call { get("collections/blocks/records?perPage=500") }.items().mapTo(HashSet()) { it.getString("blocked") }
+
+    suspend fun block(playerId: String, on: Boolean) { call { post("sicmatik/block", JSONObject().put("player", playerId).put("blocked", on)) } }
+
+    /** [logId] when it is about what someone wrote there. */
+    suspend fun report(playerId: String, logId: String?, reason: String, text: String) {
+        call { post("sicmatik/report", JSONObject().put("player", playerId).put("log", logId.orEmpty()).put("reason", reason).put("text", text)) }
+    }
 
     suspend fun group(): Group = group(call { get("collections/groups/records") }.items().first())
 
@@ -298,6 +323,9 @@ class Api(
 
     companion object {
         const val PAGE_SIZE = 500
+
+        /** The version of the terms this app asks people to agree to. The server has the same number in accounts.js. */
+        const val TERMS = 1
         private val JSON = "application/json".toMediaType()
 
         fun client(): OkHttpClient = OkHttpClient.Builder()

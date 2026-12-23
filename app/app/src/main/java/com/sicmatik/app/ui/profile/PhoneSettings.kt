@@ -35,7 +35,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.sicmatik.app.R
 import com.sicmatik.app.data.PushPrefs
-import com.sicmatik.app.ui.components.AskFirst
 import com.sicmatik.app.ui.components.Card
 import com.sicmatik.app.ui.components.Pill
 import com.sicmatik.app.ui.components.rememberHaptics
@@ -45,7 +44,7 @@ import com.sicmatik.app.ui.theme.palette
 
 /** The part of your own profile that is about this phone, not about you. */
 @Composable
-fun PhoneSettings(prefs: PushPrefs, hasWalks: Boolean, onPrefs: (PushPrefs) -> Unit, onAddWidget: (() -> Unit)?, onSignOut: suspend () -> Unit) {
+fun PhoneSettings(prefs: PushPrefs, hasWalks: Boolean, onPrefs: (PushPrefs) -> Unit, onAddWidget: (() -> Unit)?) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
@@ -83,10 +82,6 @@ fun PhoneSettings(prefs: PushPrefs, hasWalks: Boolean, onPrefs: (PushPrefs) -> U
         if (onAddWidget != null) {
             Pill(onAddWidget, Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_widget), textAlign = TextAlign.Center) }
         }
-        AskFirst(
-            stringResource(R.string.sign_out), stringResource(R.string.sign_out_question), stringResource(R.string.sign_out),
-            failed = R.string.sign_out_failed, onYes = onSignOut,
-        )
     }
 }
 

@@ -94,6 +94,10 @@ class TestServer(private val port: Int) {
         "select token||' '||logs||overtakes||results||reminders||pets||pokes from devices order by token",
     ).start().inputStream.bufferedReader().readLines()
 
+    /** Straight into the database, or out of it. */
+    fun sql(text: String): String = ProcessBuilder("sqlite3", "-cmd", ".timeout 3000", "$dir/data/data.db", text)
+        .redirectErrorStream(true).start().inputStream.bufferedReader().readText().trim()
+
     fun stop() {
         process?.run { destroy(); waitFor() }
     }

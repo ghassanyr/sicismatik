@@ -7,11 +7,13 @@ data class Crew(
     val me: String,
     /** Everyone who sits or sat in this group, and your own seats in earlier groups. In a fixed order. */
     val players: List<Player>,
+    /** The accounts you blocked. They still count, but you don't see their photo, notes and reactions. */
+    val blocked: Set<String> = emptySet(),
 ) {
     val self = players.first { it.id == me }
 
     /** Including those who left. They stay visible in the weeks they played in. */
-    val everyone = players.filter { it.group == group.id }
+    val everyone = players.filter { it.group == group.id }.map { if (isBlocked(it)) it.copy(photo = "") else it }
     val members = everyone.filter { !it.hasLeft }
     val people = members.filter { !it.isPet }
     val pets = members.filter { it.isPet }
@@ -20,14 +22,23 @@ data class Crew(
     private val seats = players.filter { it.user == self.user }.mapTo(HashSet()) { it.id }
     val weeks = Weeks(group.zone)
 
+    fun isBlocked(player: Player) = player.user.isNotEmpty() && player.user in blocked
+
+    private val silenced = players.filter(::isBlocked).mapTo(HashSet()) { it.id }
+
+    /** What you get to see of a log. */
+    fun shown(log: LogEntry) = if (log.playerId in silenced || log.byId in silenced) log.copy(note = "") else log
+
+    fun shown(reactions: List<Reaction>) = reactions.filter { it.playerId !in silenced }
+
     fun find(id: String?) = everyone.find { it.id == id }
 
     /** Everything you logged, whichever group you were in. */
     fun mine(logs: Collection<LogEntry>) = logs.filter { it.playerId in seats }
 
     companion object {
-        fun of(group: Group?, me: String?, players: List<Player>): Crew? =
+        fun of(group: Group?, me: String?, players: List<Player>, blocked: Set<String> = emptySet()): Crew? =
             if (group == null || me == null || players.none { it.id == me && it.group == group.id }) null
-            else Crew(group, me, players.sortedBy { it.position })
+            else Crew(group, me, players.sortedBy { it.position }, blocked)
     }
 }

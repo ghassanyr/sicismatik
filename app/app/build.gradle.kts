@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 
 plugins {
@@ -8,6 +9,17 @@ plugins {
 
 val keystore = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+}
+
+/**
+ * The "web" client ID that Google sign-ins are for, the same as in /etc/sicmatik/env on the server. Not a secret.
+ * It is in google-services.json once Google is switched on in the Firebase console, under Authentication.
+ */
+fun googleClientId(): String {
+    val file = file("google-services.json").takeIf { it.exists() } ?: return ""
+    val clients = (JsonSlurper().parse(file) as Map<*, *>)["client"] as List<*>
+    return clients.asSequence().flatMap { (it as Map<*, *>)["oauth_client"] as? List<*> ?: emptyList<Any>() }
+        .map { it as Map<*, *> }.firstOrNull { it["client_type"] == 3 }?.get("client_id") as String? ?: ""
 }
 
 android {
@@ -24,8 +36,7 @@ android {
         versionName = "1.0"
         val domain = "sicismatik.route07.com"
         buildConfigField("String", "SERVER", "\"https://$domain\"")
-        // The "web" client ID from Google Cloud, the same as in /etc/sicmatik/env on the server. Not a secret.
-        buildConfigField("String", "GOOGLE_CLIENT_ID", "\"\"")
+        buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${googleClientId()}\"")
         manifestPlaceholders["domain"] = domain
     }
 

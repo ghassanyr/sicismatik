@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,8 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -49,20 +46,21 @@ import com.sicmatik.app.R
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
-import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reaction
 import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.components.Avatar
 import com.sicmatik.app.ui.components.Pill
+import com.sicmatik.app.ui.components.TextArea
 import com.sicmatik.app.ui.components.rememberHaptics
 import com.sicmatik.app.ui.components.squishy
-import com.sicmatik.app.ui.theme.CardShape
+import com.sicmatik.app.ui.profile.ReportButton
 import com.sicmatik.app.ui.theme.Motion
 import com.sicmatik.app.ui.theme.palette
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 
+/** The server takes only these, see rules.js. */
 private val Reactions = listOf("👏", "😂", "🔥", "🤢", "👑", "💀")
 private val Minutes = listOf(1, 3, 5, 10, 20, 30, 45)
 private const val NOTE_LIMIT = 140
@@ -76,10 +74,13 @@ fun LogSheet(
     entry: LogEntry,
     onChange: (LogEntry) -> Unit,
     onReact: (String?) -> Unit,
+    onReport: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val player = state.crew.find(entry.playerId) ?: return
     val editable = player.id == state.me || (player.isPet && !player.hasLeft)
+    // Someone else wrote something here. For a pet that can be anyone in the group.
+    val reportable = remember(entry.id) { entry.note.isNotEmpty() && entry.byId != state.me }
     val haptics = rememberHaptics()
     var editingTime by remember { mutableStateOf(false) }
     val zone = ZoneId.systemDefault()
@@ -115,6 +116,7 @@ fun LogSheet(
             details(entry).takeIf { it.isNotEmpty() }?.let {
                 Text(it, style = MaterialTheme.typography.bodyLarge, color = palette.text)
             }
+            if (reportable) ReportButton(onReport)
             return@Column
         }
 
@@ -158,17 +160,7 @@ fun LogSheet(
             }
         }
         Section(stringResource(R.string.note)) {
-            BasicTextField(
-                value = entry.note,
-                onValueChange = { onChange(entry.copy(note = it.take(NOTE_LIMIT))) },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.text),
-                cursorBrush = SolidColor(palette.text),
-                modifier = Modifier.fillMaxWidth().clip(CardShape).background(palette.card).padding(18.dp),
-                decorationBox = { field ->
-                    if (entry.note.isEmpty()) Text(stringResource(R.string.note_hint), style = MaterialTheme.typography.bodyLarge, color = palette.faint)
-                    field()
-                },
-            )
+            TextArea(entry.note, stringResource(R.string.note_hint)) { onChange(entry.copy(note = it.take(NOTE_LIMIT))) }
         }
         Column {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,6 +175,7 @@ fun LogSheet(
             }
             AnimatedVisibility(editingTime) { TimeEditor(state.now, entry.at) { onChange(entry.copy(at = it)) } }
         }
+        if (reportable) ReportButton(onReport)
     }
 }
 

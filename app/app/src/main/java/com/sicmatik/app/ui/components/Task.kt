@@ -56,6 +56,8 @@ class Task(private val scope: CoroutineScope) {
         e is NoGoogleAccount -> R.string.no_google_account
         e !is ApiException -> null
         e.status == ApiException.TOO_MANY -> R.string.too_many
+        e.needsTerms -> R.string.update_app // newer terms than this app knows
+        e.codeFor("token") == "account_banned" -> R.string.account_banned
         e.codeFor("group") == "code_unknown" -> R.string.code_unknown
         e.codeFor("group") == "group_full" -> R.string.join_full
         else -> null

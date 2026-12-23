@@ -90,4 +90,15 @@ class ScoringTest {
         assertEquals("not known until your seat is", null, crew(before, friend))
         assertEquals("an unknown time zone is no reason to crash", "Europe/Istanbul", crew.group.copy(timezone = "Mars/Base").zone.id)
     }
+
+    @Test fun `someone you blocked has no face, but keeps their points`() {
+        val players = listOf(Player("a", "A", false, 0, "a.jpg", 1, "g", "ua"), Player("b", "B", false, 0, "b.jpg", 2, "g", "ub"), Player("c", "C", true, 0, "c.jpg", 3, "g"))
+        val crew = Crew.of(Group("g", "", "Europe/Istanbul", "CODE"), "a", players, blocked = setOf("ub"))!!
+        assertEquals(listOf("a.jpg", "", "c.jpg"), crew.members.map { it.photo })
+        assertEquals("what is saved on the phone stays complete", "b.jpg", crew.players[1].photo)
+        val written = listOf("a", "b").map { LogEntry(it, "c", it, LogType.Shit, 0, note = "by $it") }
+        assertEquals("a pet's log can be theirs, too", listOf("by a", ""), written.map { crew.shown(it).note })
+        val week = Scoring.week(crew.everyone, listOf(LogEntry("x", "b", "b", LogType.Shit, 0)), crew.weeks, crew.weeks.startOf(0))
+        assertEquals("b", week.first().player.id)
+    }
 }

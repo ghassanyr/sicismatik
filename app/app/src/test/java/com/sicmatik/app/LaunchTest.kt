@@ -3,12 +3,15 @@ package com.sicmatik.app
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.core.app.ActivityScenario
@@ -50,6 +53,18 @@ class LaunchTest {
         compose.onNode(hasText("Google ile devam et")).performClick()
     }
 
+    /** Someone new: three boxes, and no way around any of them. */
+    @OptIn(ExperimentalTestApi::class)
+    private fun agree() {
+        compose.waitUntilAtLeastOneExists(hasText("Başlamadan önce"), 10_000)
+        assertEquals("0", server.sql("select count(*) from users where google_sub = 'sukru'"))
+        for (box in listOf("Kullanım koşullarını kabul ediyorum.", "18 yaşında veya daha büyüğüm.", "Tuvalet kayıtlarımın")) {
+            compose.onNode(hasText("Kabul et ve başla")).assertIsNotEnabled()
+            compose.onNode(hasText(box, substring = true)).assertIsOff().performScrollTo().performClick()
+        }
+        compose.onNode(hasText("Kabul et ve başla")).performClick()
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     @Config(application = LaunchTestApp::class, qualifiers = "tr-rTR-w393dp-h852dp-xhdpi")
@@ -58,6 +73,7 @@ class LaunchTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 signIn()
+                agree()
                 compose.waitUntilAtLeastOneExists(hasContentDescription("Sıçtım, +3"), 10_000)
                 compose.onNode(hasText("Şimdilik yalnızsın")).assertExists()
                 compose.onNode(hasContentDescription("Sıçtım, +3")).performSemanticsAction(SemanticsActions.OnClick)
@@ -79,11 +95,12 @@ class LaunchTest {
         try {
             var token: String? = null
             val host = Api(server.url, Api.client(), { token }, { token = it })
-            val code = runBlocking { host.signIn(server.idToken("ayca"), "Ayça", "Europe/Istanbul"); host.group().inviteCode }
+            val code = runBlocking { host.signIn(server.idToken("ayca"), "Ayça", "Europe/Istanbul", agreed = true); host.group().inviteCode }
             val link = Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/j/$code"), ApplicationProvider.getApplicationContext(), MainActivity::class.java)
             ActivityScenario.launch<MainActivity>(link).use {
                 compose.waitUntilAtLeastOneExists(hasText("Davetin hazır. Giriş yapınca gruba katılabilirsin."), 10_000)
                 signIn()
+                agree()
                 compose.waitUntilAtLeastOneExists(hasSetTextAction() and hasText(code), 10_000)
                 compose.onNode(hasText("Katıl") and hasClickAction()).performClick()
                 compose.waitUntil(10_000) { repository.crew.value?.members?.map { it.name } == listOf("Ayça", "Şükrü") }

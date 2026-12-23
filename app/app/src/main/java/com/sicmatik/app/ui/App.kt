@@ -58,6 +58,8 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sicmatik.app.R
 import com.sicmatik.app.SicmatikApp
+import com.sicmatik.app.data.ApiException
+import com.sicmatik.app.data.GoogleIdentity
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.domain.Crew
 import com.sicmatik.app.domain.LogEntry
@@ -75,13 +77,17 @@ import com.sicmatik.app.ui.group.GroupSettingsSheet
 import com.sicmatik.app.ui.group.JoinSheet
 import com.sicmatik.app.ui.home.HomeScreen
 import com.sicmatik.app.ui.home.LogSheet
+import com.sicmatik.app.ui.profile.AccountSettings
 import com.sicmatik.app.ui.profile.FriendSheet
 import com.sicmatik.app.ui.profile.PhoneSettings
 import com.sicmatik.app.ui.profile.ProfileSheet
+import com.sicmatik.app.ui.profile.ReportButton
+import com.sicmatik.app.ui.profile.ReportSheet
 import com.sicmatik.app.ui.stats.StatsScreen
 import com.sicmatik.app.ui.theme.Motion
 import com.sicmatik.app.ui.theme.PillShape
 import com.sicmatik.app.ui.theme.palette
+import com.sicmatik.app.ui.welcome.ConsentScreen
 import com.sicmatik.app.ui.welcome.Greeting
 import com.sicmatik.app.ui.welcome.WelcomeScreen
 import com.sicmatik.app.widget.SicmatikWidgetReceiver
@@ -109,7 +115,7 @@ data class AppState(
         fun of(crew: Crew, logs: Collection<LogEntry>, reactions: Map<String, List<Reaction>>, live: Boolean, now: Long): AppState {
             val here = crew.everyone.mapTo(HashSet()) { it.id }
             val kept = logs.filter { !it.deleted }
-            return AppState(crew, kept.filter { it.playerId in here }, crew.mine(kept), reactions, live, now)
+            return AppState(crew, kept.filter { it.playerId in here }.map(crew::shown), crew.mine(kept), reactions.mapValues { crew.shown(it.value) }, live, now)
         }
     }
 }
@@ -119,12 +125,27 @@ fun App(app: SicmatikApp) {
     val repository = app.repository
     val ready by repository.ready.collectAsStateWithLifecycle()
     val signedIn by repository.signedIn.collectAsStateWithLifecycle()
+    val agreed by repository.agreed.collectAsStateWithLifecycle()
     val crew by repository.crew.collectAsStateWithLifecycle()
     if (!ready) return
     val known = crew
     CompositionLocalProvider(LocalPhotos provides app.photos) {
-        if (signedIn && known != null) Game(app, known) else Welcome(app, signedIn, wasHere = known != null)
+        when {
+            !signedIn || known == null -> Welcome(app, signedIn, wasHere = known != null)
+            !agreed -> NewTerms(repository)
+            else -> Game(app, known)
+        }
     }
+}
+
+@Composable
+private fun NewTerms(repository: Repository) {
+    val task = rememberTask()
+    ConsentScreen(
+        task, changed = true,
+        onAgree = { task.run { repository.agree() } },
+        onCancel = { task.run(R.string.sign_out_failed) { repository.signOut() } },
+    )
 }
 
 @Composable
@@ -136,10 +157,29 @@ private fun Welcome(app: SicmatikApp, signedIn: Boolean, wasHere: Boolean) {
     val logs by repository.logs.collectAsStateWithLifecycle()
     fun fetch() = task.run(R.string.no_connection) { if (!repository.sync()) throw IOException("nothing fetched") }
     LaunchedEffect(Unit) { if (signedIn) fetch() }
+
+    // Someone new, who still has to agree. Until they do, only this screen knows about them.
+    var newcomer by remember { mutableStateOf<GoogleIdentity?>(null) }
+    suspend fun enter(who: GoogleIdentity, agreed: Boolean) {
+        try {
+            repository.signIn(who.idToken, who.name, agreed)
+        } catch (e: ApiException) {
+            newcomer = if (e.needsTerms && !agreed) who else null
+            if (newcomer == null) throw e
+        }
+    }
+    newcomer?.let { who ->
+        ConsentScreen(
+            task, changed = false,
+            onAgree = { task.run(R.string.sign_in_failed) { enter(who, agreed = true) } },
+            onCancel = { newcomer = null; task.error = null },
+        )
+        return
+    }
     WelcomeScreen(
         Greeting(invited = invite != null, again = wasHere, unsent = logs.values.count { it.rev > 0 }), task,
         onSignIn = {
-            task.run(R.string.sign_in_failed) { activity?.let { app.google.ask(it) }?.let { repository.signIn(it.idToken, it.name) } }
+            task.run(R.string.sign_in_failed) { activity?.let { app.google.ask(it) }?.let { enter(it, agreed = false) } }
         },
         onRetry = if (signedIn) ::fetch else null,
     )
@@ -152,6 +192,9 @@ private sealed interface Open {
     data object NewPet : Open
     data object GroupSettings : Open
     data class Join(val code: String) : Open
+
+    /** [entry] when it is about what someone wrote. */
+    data class Report(val player: Player, val entry: LogEntry? = null) : Open
 }
 
 @Composable
@@ -211,8 +254,22 @@ private fun Game(app: SicmatikApp, crew: Crew) {
     fun closed() { open = null }
     when (val opened = open) {
         null -> Unit
-        is Open.Log -> OpenLog(repository, state, allLogs, opened.entry, ::closed)
-        is Open.Who -> Sheet(::closed) { close -> OpenPlayer(repository, crew, crew.find(opened.player.id) ?: opened.player, close) }
+        is Open.Log -> OpenLog(repository, state, allLogs, opened.entry, onReport = { player, entry -> open = Open.Report(player, entry) }, ::closed)
+        is Open.Who -> Sheet(::closed) { close ->
+            val player = crew.find(opened.player.id) ?: opened.player
+            OpenPlayer(repository, crew, player, onReport = { open = Open.Report(player) }, close)
+        }
+        is Open.Report -> key(opened) {
+            Sheet(::closed) { close ->
+                val (player, entry) = opened
+                ReportSheet(
+                    player, entry,
+                    onSend = { reason, text -> repository.report(player.id, entry?.id, reason.wire, text) },
+                    onBlock = if (player.user.isEmpty() || crew.isBlocked(player)) null else { { repository.block(player.id, true) } },
+                    onDone = close,
+                )
+            }
+        }
         Open.NewPet -> Sheet(::closed) { close ->
             ProfileSheet(Player("", "", isPet = true, color = 0, photo = "", position = 0, walks = true), repository::addPet, close)
         }
@@ -222,17 +279,21 @@ private fun Game(app: SicmatikApp, crew: Crew) {
 }
 
 @Composable
-private fun OpenLog(repository: Repository, state: AppState, allLogs: Map<String, LogEntry>, opened: LogEntry, onClosed: () -> Unit) {
+private fun OpenLog(
+    repository: Repository, state: AppState, allLogs: Map<String, LogEntry>, opened: LogEntry, onReport: (Player, LogEntry) -> Unit, onClosed: () -> Unit,
+) {
     // Edited as a draft and saved once, when the sheet closes.
-    var draft by remember(opened.id) { mutableStateOf(allLogs[opened.id] ?: opened) }
+    var draft by remember(opened.id) { mutableStateOf(state.crew.shown(allLogs[opened.id] ?: opened)) }
     var deleted by remember(opened.id) { mutableStateOf(false) }
     fun save() {
-        val original = allLogs[opened.id] ?: return
+        val original = allLogs[opened.id]?.let(state.crew::shown) ?: return
         if (deleted) {
             repository.change(opened.id) { it.copy(deleted = true) }
         } else if (!sameDetails(draft, original)) {
             repository.change(opened.id) {
-                it.copy(at = draft.at, rating = draft.rating, size = draft.size, durationSeconds = draft.durationSeconds, note = draft.note.trim())
+                // There can be a note on it that isn't shown, from someone you blocked.
+                val note = if (draft.note.trim() == original.note) it.note else draft.note.trim()
+                it.copy(at = draft.at, rating = draft.rating, size = draft.size, durationSeconds = draft.durationSeconds, note = note)
             }
         }
     }
@@ -241,16 +302,24 @@ private fun OpenLog(repository: Repository, state: AppState, allLogs: Map<String
             state, draft,
             onChange = { draft = it },
             onReact = { repository.react(opened.id, it) },
+            onReport = { state.crew.find(opened.playerId)?.let { onReport(it, state.crew.shown(allLogs[opened.id] ?: opened)) } },
             onDelete = { deleted = true; close() },
         )
     }
 }
 
 @Composable
-private fun OpenPlayer(repository: Repository, crew: Crew, player: Player, close: () -> Unit) {
+private fun OpenPlayer(repository: Repository, crew: Crew, player: Player, onReport: () -> Unit, close: () -> Unit) {
     val isMe = player.id == crew.me
     if (!isMe && !(player.isPet && !player.hasLeft)) {
-        FriendSheet(player, onPoke = { repository.poke(player.id) }, onRemove = { repository.remove(player.id) }, onDone = close)
+        FriendSheet(
+            player, crew.isBlocked(player),
+            onPoke = { repository.poke(player.id) },
+            onReport = onReport,
+            onBlock = { repository.block(player.id, it) },
+            onRemove = { repository.remove(player.id) },
+            onDone = close,
+        )
         return
     }
     ProfileSheet(
@@ -259,7 +328,10 @@ private fun OpenPlayer(repository: Repository, crew: Crew, player: Player, close
         onDone = close,
         onRemove = if (isMe) null else { { repository.remove(player.id) } },
     ) {
-        if (!isMe) return@ProfileSheet
+        if (!isMe) {
+            if (crew.people.size > 1) ReportButton(onReport)
+            return@ProfileSheet
+        }
         val prefs by repository.pushPrefs.collectAsStateWithLifecycle()
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
@@ -270,8 +342,8 @@ private fun OpenPlayer(repository: Repository, crew: Crew, player: Player, close
             onAddWidget = if (!canPin) null else {
                 { scope.launch { widgets.requestPinGlanceAppWidget(SicmatikWidgetReceiver::class.java) } }
             },
-            onSignOut = repository::signOut,
         )
+        AccountSettings(repository::myData, repository::signOut, repository::deleteAccount)
     }
 }
 

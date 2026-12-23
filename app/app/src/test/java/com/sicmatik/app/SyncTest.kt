@@ -9,6 +9,8 @@ import com.sicmatik.app.data.PushPrefs
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
+import com.sicmatik.app.ui.AppState
+import com.sicmatik.app.ui.profile.ReportReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,7 +52,7 @@ class SyncTest {
         val names get() = crew.members.map { it.name }
         val visible get() = repo.logs.value.values.filter { !it.deleted }
         fun goLive(): Job = scope.launch { repo.stayLive() }
-        suspend fun signIn(name: String) = also { repo.signIn(server.idToken(name), name) }
+        suspend fun signIn(name: String) = also { repo.signIn(server.idToken(name), name, agreed = true) }
         suspend fun join(host: Phone) = also { repo.join(host.crew.group.inviteCode) }
 
         /** The app is closed and opened again. */
@@ -384,5 +386,109 @@ class SyncTest {
             it.savePlayers(listOf(Player("p", "Jc", isPet = true, color = 1, photo = "", position = 1, group = "g", leftAt = 5, walks = true)))
             assertEquals(5L, it.players().single().leftAt)
         }
+    }
+
+    // --- strangers -----------------------------------------------------------------
+
+    @Test fun `someone new has to agree first, and until then nothing is kept`() = check {
+        val a = Phone()
+        val e = fails { a.repo.signIn(server.idToken("Yeni"), "Yeni", agreed = false) } as ApiException
+        assertTrue(e.needsTerms)
+        assertFalse(a.repo.signedIn.value)
+        assertNull(a.token)
+        assertEquals("0", server.sql("select count(*) from users"))
+        a.signIn("Yeni")
+        assertTrue(a.repo.agreed.value)
+        // The next time, on another phone, nobody asks again.
+        Phone().also { it.repo.signIn(server.idToken("Yeni"), "Yeni", agreed = false) }.let { assertEquals(a.me, it.me) }
+    }
+
+    @Test fun `when the terms change, logs wait on the phone until you agree`() = check {
+        val (a, b) = friends()
+        assertEquals("", server.sql("update users set terms_version = 0 where id = '${a.crew.self.user}'"))
+        val entry = a.repo.add(LogType.Shit, a.me)
+        assertTrue(a.repo.sync())
+        assertFalse(a.repo.agreed.value)
+        a.repo.logs.value.getValue(entry.id).let { assertTrue(it.rev > 0); assertFalse(it.rejected); assertFalse(it.onServer) }
+        assertFalse("also after a restart", a.reopened().agreed.value)
+        assertEquals("and you still see your friends", listOf("Ayça", "Mert"), a.names)
+
+        a.repo.agree()
+        assertTrue(a.repo.agreed.value)
+        assertEquals(0, a.repo.logs.value.getValue(entry.id).rev)
+        assertTrue(b.repo.sync())
+        assertEquals(1, b.visible.size)
+    }
+
+    @Test fun `blocking hides what they write and show, but not what they score`() = check {
+        val (a, b) = friends()
+        val rude = b.repo.add(LogType.Shit, b.me)
+        b.repo.change(rude.id) { it.copy(note = "kaba") }
+        val mine = a.repo.add(LogType.Piss, a.me)
+        assertTrue(a.repo.sync() && b.repo.sync())
+        b.repo.react(mine.id, "💀")
+        assertTrue(b.repo.sync() && a.repo.sync())
+        fun seen(phone: Phone) = AppState.of(phone.crew, phone.repo.logs.value.values, phone.repo.reactions.value.values.groupBy { it.logId }, true, 0)
+        assertEquals("kaba", seen(a).logs.first { it.id == rude.id }.note)
+
+        a.repo.block(b.me, true)
+        assertTrue(a.crew.isBlocked(a.crew.find(b.me)!!))
+        seen(a).let { state ->
+            assertEquals("", state.logs.first { it.id == rude.id }.note)
+            assertEquals(emptyList<Any>(), state.reactions.getValue(mine.id))
+            assertEquals(2, state.logs.size)
+        }
+        assertEquals("still there when the app opens again", a.crew, a.reopened().crew.value)
+        assertEquals(Poke.Unreachable, b.repo.poke(a.me))
+        assertTrue(b.repo.sync())
+        assertTrue("they don't find out", b.crew.blocked.isEmpty())
+        assertTrue(fails { a.repo.block(a.me, true) } is ApiException)
+
+        a.repo.block(b.me, false)
+        assertEquals("kaba", seen(a).logs.first { it.id == rude.id }.note)
+    }
+
+    @Test fun `a report arrives`() = check {
+        val (a, b) = friends()
+        val rude = b.repo.add(LogType.Shit, b.me)
+        b.repo.change(rude.id) { it.copy(note = "kaba") }
+        assertTrue(b.repo.sync() && a.repo.sync())
+        a.repo.report(b.me, rude.id, ReportReason.Note.wire, "bak şuna")
+        for (reason in ReportReason.entries - ReportReason.Note) a.repo.report(b.me, null, reason.wire, "")
+        assertEquals("note|Mert|kaba|bak şuna", server.sql("select reason, name, note, text from reports where log = '${rude.id}'"))
+        assertEquals("${ReportReason.entries.size}", server.sql("select count(*) from reports"))
+    }
+
+    @Test fun `deleting your account empties this phone, and your friends' phones forget you`() = check {
+        val (a, b) = friends()
+        a.repo.add(LogType.Shit, a.me)
+        val kept = b.repo.add(LogType.Piss, b.me)
+        assertTrue(a.repo.sync() && b.repo.sync() && a.repo.sync())
+        b.repo.react(a.visible.first { it.playerId == a.me }.id, "🔥")
+        a.repo.react(kept.id, "👑")
+        assertTrue(a.repo.sync() && b.repo.sync())
+        assertTrue(String(a.repo.myData()).contains("\"terms_version\": 1"))
+        b.goLive()
+        b.repo.live.first { it }
+
+        server.stop()
+        fails { a.repo.deleteAccount() }
+        assertTrue("nothing happens without a connection", a.repo.signedIn.value && a.visible.size == 2)
+        server.start()
+
+        a.repo.deleteAccount()
+        assertFalse(a.repo.signedIn.value)
+        assertNull(a.repo.crew.value)
+        assertTrue(a.repo.logs.value.isEmpty() && a.db.logs().isEmpty() && a.db.players().isEmpty())
+        assertEquals(1, a.wiped - 1) // the first was signing in on an empty phone
+
+        withTimeout(15_000) { b.repo.crew.first { it!!.everyone.size == 1 } }
+        assertTrue(b.repo.sync())
+        assertEquals(listOf(kept.id), b.repo.logs.value.keys.toList())
+        assertTrue(b.repo.reactions.value.isEmpty())
+        assertEquals(b.db.logs().map { it.id }, listOf(kept.id))
+        assertTrue(b.db.reactions().isEmpty())
+        assertEquals("1", server.sql("select count(*) from users"))
+        assertTrue("starting over", (fails { a.repo.signIn(server.idToken("Ayça"), "Ayça", agreed = false) } as ApiException).needsTerms)
     }
 }

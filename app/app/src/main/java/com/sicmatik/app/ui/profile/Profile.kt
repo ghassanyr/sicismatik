@@ -125,9 +125,18 @@ fun ProfileSheet(
     }
 }
 
-/** Someone else. You can poke them, or take them out of the group, but not change them. */
+/** Someone else. You can poke, report, block or take them out of the group, but not change them. */
 @Composable
-fun FriendSheet(player: Player, onPoke: suspend () -> Poke, onRemove: suspend () -> Unit, onDone: () -> Unit) {
+fun FriendSheet(
+    player: Player,
+    blocked: Boolean,
+    onPoke: suspend () -> Poke,
+    onReport: () -> Unit,
+    onBlock: suspend (Boolean) -> Unit,
+    onRemove: suspend () -> Unit,
+    onDone: () -> Unit,
+) {
+    val name = player.name.ifBlank { stringResource(R.string.nameless) }
     SheetColumn {
         val jab = remember(player.id) { Animatable(0f) }
         Avatar(
@@ -137,17 +146,32 @@ fun FriendSheet(player: Player, onPoke: suspend () -> Poke, onRemove: suspend ()
                 rotationZ = jab.value * 9f
             },
         )
-        Text(
-            player.name.ifBlank { stringResource(R.string.nameless) },
-            style = MaterialTheme.typography.headlineMedium, color = palette.text, textAlign = TextAlign.Center,
-        )
-        if (player.hasLeft) {
-            Text(stringResource(R.string.has_left), style = MaterialTheme.typography.bodyLarge, color = palette.faint)
-        } else {
-            if (!player.isPet) PokeButton(player, jab, onPoke)
-            Remove(player, onRemove, onDone)
+        Text(name, style = MaterialTheme.typography.headlineMedium, color = palette.text, textAlign = TextAlign.Center)
+        if (player.hasLeft) Text(stringResource(R.string.has_left), style = MaterialTheme.typography.bodyLarge, color = palette.faint)
+        if (blocked) Text(stringResource(R.string.is_blocked), style = MaterialTheme.typography.bodyLarge, color = palette.faint, textAlign = TextAlign.Center)
+        if (!player.isPet && !player.hasLeft && !blocked) PokeButton(player, jab, onPoke)
+        ReportButton(onReport)
+        if (player.user.isNotEmpty()) {
+            if (blocked) Unblock { onBlock(false) } else Block(name, { onBlock(true) })
         }
+        if (!player.hasLeft) Remove(player, onRemove, onDone)
     }
+}
+
+@Composable
+fun ReportButton(onReport: () -> Unit) = Pill(onReport, Modifier.fillMaxWidth()) { Text(stringResource(R.string.report)) }
+
+@Composable
+internal fun Block(name: String, onBlock: suspend () -> Unit, onDone: () -> Unit = {}) =
+    AskFirst(stringResource(R.string.block), stringResource(R.string.block_question, name), stringResource(R.string.block)) { onBlock(); onDone() }
+
+@Composable
+private fun Unblock(onUnblock: suspend () -> Unit) {
+    val task = rememberTask()
+    Pill({ task.run { onUnblock() } }, Modifier.fillMaxWidth(), enabled = !task.busy) {
+        Text(stringResource(if (task.busy) R.string.one_moment else R.string.unblock))
+    }
+    TaskError(task)
 }
 
 @Composable

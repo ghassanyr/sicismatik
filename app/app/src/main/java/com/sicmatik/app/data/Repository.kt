@@ -50,6 +50,7 @@ class Repository(
     private val loaded = CompletableDeferred<Unit>()
 
     private val _signedIn = MutableStateFlow(false)
+    private val _agreed = MutableStateFlow(true)
     private val _crew = MutableStateFlow<Crew?>(null)
     private val _logs = MutableStateFlow<Map<String, LogEntry>>(emptyMap())
     private val _reactions = MutableStateFlow<Map<String, Reaction>>(emptyMap())
@@ -60,6 +61,9 @@ class Repository(
 
     /** False as well when the sign-in has expired. Everything stays on the phone then, for when the same account is back. */
     val signedIn: StateFlow<Boolean> = _signedIn
+
+    /** False when the terms changed since you agreed to them. Until you do, nothing is sent. */
+    val agreed: StateFlow<Boolean> = _agreed
 
     /** Who you play with. Null until it was fetched for the first time. */
     val crew: StateFlow<Crew?> = _crew
@@ -82,11 +86,12 @@ class Repository(
 
     init {
         scope.launch(disk) {
-            _crew.value = Crew.of(db.group(), db["me"], db.players())
+            _crew.value = Crew.of(db.group(), db["me"], db.players(), db["blocked"].orEmpty().split(',').filterTo(HashSet()) { it.isNotEmpty() })
             _logs.value = db.logs().associateBy { it.id }
             _reactions.value = db.reactions().associateBy { it.id }
             db["push_prefs"]?.let { _pushPrefs.value = PushPrefs.parse(it) }
             _widgetFor.value = db["widget_for"]
+            _agreed.value = db["agreed"] != "0"
             _signedIn.value = api.signedIn
             _ready.value = true
             loaded.complete(Unit)
@@ -95,11 +100,14 @@ class Repository(
 
     suspend fun awaitReady() = loaded.await()
 
-    /** With Google's word for who this is. Another account than last time starts with an empty phone. Throws [IOException]. */
-    suspend fun signIn(idToken: String, name: String) = toTheEnd {
+    /**
+     * With Google's word for who this is. Another account than last time starts with an empty phone. Throws
+     * [IOException], with [ApiException.needsTerms] when someone new has to agree first.
+     */
+    suspend fun signIn(idToken: String, name: String, agreed: Boolean) = toTheEnd {
         loaded.await()
         syncLock.withLock {
-            checkOwner(api.signIn(idToken, name, ZoneId.systemDefault().id))
+            checkOwner(api.signIn(idToken, name, ZoneId.systemDefault().id, agreed))
             _signedIn.value = true
         }
         if (!sync()) throw IOException("signed in, but the rest didn't arrive")
@@ -118,14 +126,49 @@ class Repository(
         }
     }
 
+    suspend fun agree() = toTheEnd {
+        syncLock.withLock {
+            api.agree()
+            setAgreed(true)
+        }
+        sync()
+        Unit
+    }
+
+    /** Your account and everything in it, on the server and on this phone. Throws [IOException]. */
+    suspend fun deleteAccount() = toTheEnd {
+        syncLock.withLock {
+            try {
+                api.refresh() // or else an expired sign-in would look like any other failure
+                api.deleteAccount()
+            } catch (e: IOException) {
+                expired()
+                throw e
+            }
+            api.signOut()
+            _signedIn.value = false
+            wipe()
+        }
+    }
+
+    suspend fun myData(): ByteArray = api.myData()
+
+    private suspend fun setAgreed(agreed: Boolean) {
+        _agreed.value = agreed
+        withContext(disk) { db["agreed"] = if (agreed) "1" else "0" }
+    }
+
     private suspend fun checkOwner(account: Account) {
-        if (withContext(disk) { db["user"] } == account.user) return
-        wipe()
-        withContext(disk) { db["user"] = account.user }
+        if (withContext(disk) { db["user"] } != account.user) {
+            wipe()
+            withContext(disk) { db["user"] = account.user }
+        }
+        if (_agreed.value != account.agreed) setAgreed(account.agreed)
     }
 
     private suspend fun wipe() {
         _crew.value = null
+        _agreed.value = true
         _logs.value = emptyMap()
         _reactions.value = emptyMap()
         _pushPrefs.value = PushPrefs()
@@ -213,6 +256,11 @@ class Repository(
 
     suspend fun newInviteCode() = move { api.newInviteCode() }
 
+    /** They don't find out. */
+    suspend fun block(playerId: String, on: Boolean) = move { api.block(playerId, on) }
+
+    suspend fun report(playerId: String, logId: String?, reason: String, text: String) = api.report(playerId, logId, reason, text)
+
     private suspend fun move(ask: suspend () -> Unit) = toTheEnd {
         syncLock.withLock { ask() }
         sync()
@@ -251,6 +299,7 @@ class Repository(
                 val account = api.refresh()
                 checkOwner(account)
                 pullCrew(account.player)
+                if (!account.agreed) return@withLock true // the server takes nothing until then, so it stays here
                 push(_logs, api::createLog, api::updateLog, api::log, ::settleLog) { it.copy(rev = 0, rejected = true) }
                 push(
                     _reactions, api::createReaction, api::updateReaction, api::reaction, ::settleReaction,
@@ -271,7 +320,7 @@ class Repository(
     private fun expired(): Boolean = !api.signedIn.also { _signedIn.value = it }
 
     private suspend fun pullCrew(me: String) {
-        val crew = Crew.of(api.group(), me, api.players()) ?: throw IOException("moved to another group just now")
+        val crew = Crew.of(api.group(), me, api.players(), api.blocked()) ?: throw IOException("moved to another group just now")
         val before = _crew.value
         if (crew == before) return
         val moved = before?.me != me
@@ -283,6 +332,7 @@ class Repository(
             db.saveGroup(crew.group)
             db.savePlayers(crew.players)
             db["me"] = me
+            db["blocked"] = crew.blocked.joinToString(",")
         }
         _crew.value = crew
         tidy(crew, moved)

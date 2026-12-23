@@ -9,9 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -20,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -45,11 +50,14 @@ import com.sicmatik.app.ui.group.GroupSettingsSheet
 import com.sicmatik.app.ui.group.JoinSheet
 import com.sicmatik.app.ui.home.HomeScreen
 import com.sicmatik.app.ui.home.LogSheet
+import com.sicmatik.app.ui.profile.AccountSettings
 import com.sicmatik.app.ui.profile.FriendSheet
 import com.sicmatik.app.ui.profile.PhoneSettings
 import com.sicmatik.app.ui.profile.ProfileSheet
+import com.sicmatik.app.ui.profile.ReportSheet
 import com.sicmatik.app.ui.theme.SicmatikTheme
 import com.sicmatik.app.ui.theme.palette
+import com.sicmatik.app.ui.welcome.ConsentScreen
 import com.sicmatik.app.ui.welcome.Greeting
 import com.sicmatik.app.ui.welcome.WelcomeScreen
 import java.io.IOException
@@ -197,16 +205,16 @@ class ScreensTest {
     }
 
     @Test fun logSheet() = shot("log-sheet") {
-        Box(Modifier.padding(top = 24.dp)) { LogSheet(state, state.logs.first { it.id == "x3" }.copy(rating = 4), {}, {}, {}) }
+        Box(Modifier.padding(top = 24.dp)) { LogSheet(state, state.logs.first { it.id == "x3" }.copy(rating = 4), {}, {}, {}, {}) }
     }
 
     @Test fun friendsLogSheet() = shot("log-sheet-friend", dark = true) {
-        Box(Modifier.padding(top = 24.dp)) { LogSheet(state, state.logs.first { it.id == "x1" }, {}, {}, {}) }
+        Box(Modifier.padding(top = 24.dp)) { LogSheet(state, state.logs.first { it.id == "x1" }, {}, {}, {}, {}) }
     }
 
     @Test fun formerLogSheet() = shot("log-sheet-left") {
         val left = state(4, left = setOf("b"))
-        Box(Modifier.padding(top = 24.dp)) { LogSheet(left, left.logs.first { it.id == "x1" }, {}, {}, {}) }
+        Box(Modifier.padding(top = 24.dp)) { LogSheet(left, left.logs.first { it.id == "x1" }, {}, {}, {}, {}) }
     }
 
     @Test fun choosingAPet() {
@@ -240,20 +248,86 @@ class ScreensTest {
     @Composable private fun Sheet(content: @Composable () -> Unit) = Box(Modifier.padding(top = 24.dp)) { content() }
 
     @Test fun myProfile() = shot("my-profile") {
-        Sheet { ProfileSheet(everyone[0], { _, _, _ -> }, {}) { PhoneSettings(PushPrefs(overtakes = false), true, {}, {}, {}) } }
+        Sheet { ProfileSheet(everyone[0], { _, _, _ -> }, {}) { Mine() } }
+    }
+    @Test @Config(qualifiers = "tr-rTR-w393dp-h1900dp-xhdpi") fun myProfileLong() = shot("my-profile-long") {
+        Sheet { ProfileSheet(everyone[0], { _, _, _ -> }, {}) { Mine() } }
+    }
+    @Composable private fun Mine() {
+        PhoneSettings(PushPrefs(overtakes = false), true, {}, {})
+        AccountSettings({ byteArrayOf() }, {}, {})
     }
 
     @Test fun pet() = shot("pet") { Sheet { ProfileSheet(everyone[3], { _, _, _ -> }, {}, {}) } }
     @Test fun newPet() = shot("pet-new", dark = true) { Sheet { ProfileSheet(Player("", "", true, 0, "", 0, walks = false), { _, _, _ -> }, {}) } }
 
-    @Test fun friend() = shot("player") { Sheet { FriendSheet(everyone[1], { Poke.Sent }, {}, {}) } }
-    @Test fun former() = shot("player-left") { Sheet { FriendSheet(everyone[1].copy(leftAt = now), { Poke.Sent }, {}, {}) } }
+    @Test fun friend() = shot("player") { Sheet { Friend() } }
+    @Test fun former() = shot("player-left") { Sheet { Friend(everyone[1].copy(leftAt = now)) } }
+    @Test fun blocked() = shot("player-blocked", dark = true) { Sheet { Friend(blocked = true) } }
+
+    @Composable private fun Friend(
+        player: Player = everyone[1], blocked: Boolean = false, onPoke: suspend () -> Poke = { Poke.Sent },
+        onBlock: suspend (Boolean) -> Unit = {}, onRemove: suspend () -> Unit = {}, onDone: () -> Unit = {},
+    ) = FriendSheet(player, blocked, onPoke, {}, onBlock, onRemove, onDone)
+
+    @Test fun blocking() {
+        val blocked = mutableListOf<Boolean>()
+        compose.setContent { SicmatikTheme { Box(Modifier.fillMaxSize().background(palette.background)) { Sheet { Friend(onBlock = { blocked += it }) } } } }
+        compose.onNodeWithText("Engelle").performClick()
+        compose.onRoot().captureRoboImage("build/shots/player-blocking.png")
+        assertEquals("asks first", emptyList<Boolean>(), blocked)
+        compose.onNodeWithText("Engelle").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(true), blocked)
+    }
+
+    @Test fun reporting() {
+        var sent = ""
+        compose.setContent {
+            SicmatikTheme { Box(Modifier.fillMaxSize().background(palette.background)) { Sheet { ReportSheet(everyone[1].copy(photo = "x.jpg"), null, { reason, text -> sent = "${reason.wire} $text" }, {}, {}) } } }
+        }
+        compose.onNodeWithText("Gönder").assertIsNotEnabled()
+        compose.onNodeWithText("Beni rahatsız ediyor").performClick()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("Durmadan yazıyor ")
+        compose.onRoot().captureRoboImage("build/shots/report.png")
+        compose.onNodeWithText("Gönder").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("harassment Durmadan yazıyor", sent)
+        compose.onRoot().captureRoboImage("build/shots/report-sent.png")
+        compose.onNodeWithText("Engelle").assertExists()
+    }
+
+    @Test fun reportingANote() = shot("report-note", dark = true) { Sheet { ReportSheet(everyone[1], state.logs.first { it.id == "x1" }, { _, _ -> }, null, {}) } }
+
+    // --- agreeing ----------------------------------------------------------------------
+
+    @Test fun consent() = shot("consent") { ConsentScreen(rememberTask(), false, {}, {}) }
+    @Test fun consentChanged() = shot("consent-changed", dark = true) { ConsentScreen(rememberTask(), true, {}, {}) }
+
+    @Test @Config(qualifiers = "en-rUS-w360dp-h700dp-xhdpi") fun consentSmallLargeText() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        shot("consent-small-large-text") { ConsentScreen(rememberTask(), false, {}, {}) }
+    }
+
+    @Test fun agreeing() {
+        var agreed = 0
+        compose.setContent { SicmatikTheme { ConsentScreen(rememberTask(), false, { agreed++ }, {}) } }
+        val boxes = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+        boxes.assertCountEquals(3)
+        val go = compose.onNodeWithText("Kabul et ve başla")
+        for (i in 0..2) { boxes[i].assertIsOff(); go.assertIsNotEnabled(); boxes[i].performScrollTo().performClick() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onRoot().captureRoboImage("build/shots/consent-ticked.png")
+        boxes[1].performClick(); go.assertIsNotEnabled(); boxes[1].performClick()
+        go.performClick()
+        assertEquals(1, agreed)
+    }
 
     @Test fun removing() {
         var removed = 0
         var closed = 0
         compose.setContent {
-            SicmatikTheme(true) { Box(Modifier.fillMaxSize().background(palette.background)) { Sheet { FriendSheet(everyone[1], { Poke.Sent }, { removed++; if (removed == 1) throw IOException() }, { closed++ }) } } }
+            SicmatikTheme(true) { Box(Modifier.fillMaxSize().background(palette.background)) { Sheet { Friend(onRemove = { removed++; if (removed == 1) throw IOException() }, onDone = { closed++ }) } } }
         }
         compose.onNodeWithText("Gruptan çıkar").performClick()
         compose.onRoot().captureRoboImage("build/shots/player-removing.png")
@@ -300,7 +374,7 @@ class ScreensTest {
 
     @Test fun poked() {
         compose.setContent {
-            SicmatikTheme(true) { Box(Modifier.fillMaxSize().background(palette.background).padding(top = 24.dp)) { FriendSheet(everyone[1], { Poke.Sent }, {}, {}) } }
+            SicmatikTheme(true) { Box(Modifier.fillMaxSize().background(palette.background).padding(top = 24.dp)) { Friend() } }
         }
         compose.onNodeWithText("Dürt").performClick()
         compose.mainClock.advanceTimeBy(2_000)
@@ -310,7 +384,7 @@ class ScreensTest {
 
     @Test fun poking() {
         compose.setContent {
-            SicmatikTheme { Box(Modifier.fillMaxSize().background(palette.background).padding(top = 24.dp)) { FriendSheet(everyone[1], { Poke.TooSoon(9_600) }, {}, {}) } }
+            SicmatikTheme { Box(Modifier.fillMaxSize().background(palette.background).padding(top = 24.dp)) { Friend(onPoke = { Poke.TooSoon(9_600) }) } }
         }
         compose.mainClock.autoAdvance = false
         compose.onNodeWithText("Dürt").performClick()

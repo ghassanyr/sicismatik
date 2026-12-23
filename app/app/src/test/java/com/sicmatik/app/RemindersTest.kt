@@ -101,6 +101,8 @@ class RemindersTest {
         assertEquals("Kaan gruptan çıkarıldı" to "Çıkaran: efe", text("removed-Kaan"))
         Notifications.show(app, mapOf("event" to "expelled", "by" to "efe"), zone)
         assertEquals("Gruptan çıkarıldın" to "Çıkaran: efe. Kendi istatistiklerin duruyor.", text("expelled"))
+        Notifications.show(app, mapOf("event" to "report", "name" to "Kaan", "reason" to "photo"), zone, now = 5)
+        assertEquals("Yeni şikayet: Kaan" to "Uygunsuz fotoğraf", text("report-5"))
         Notifications.clearReminders(app)
         assertEquals("news stays until it is read", "Gruptan çıkarıldın", text("expelled")?.first)
     }

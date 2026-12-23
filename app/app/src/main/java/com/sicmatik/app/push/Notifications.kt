@@ -14,6 +14,7 @@ import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reminders
+import com.sicmatik.app.ui.profile.ReportReason
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -28,6 +29,7 @@ object Notifications {
     private const val PETS = "pets"
     private const val GROUP = "group"
     private const val POKES = "pokes"
+    private const val REPORTS = "reports"
     private const val ID = 1 // the tag tells notifications apart
     private const val UNDO_MILLIS = 15_000L
 
@@ -67,6 +69,16 @@ object Notifications {
             "removed" -> news(
                 "removed-${data["name"]}", context.getString(R.string.push_removed, data["name"].orEmpty()), context.getString(R.string.push_removed_text, by),
             )
+            "report" -> {
+                // Only for whoever looks after the app, so nobody else ever sees this channel.
+                context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                    NotificationChannel(REPORTS, context.getString(R.string.channel_reports), NotificationManager.IMPORTANCE_DEFAULT),
+                )
+                post(
+                    context, "report-$now", REPORTS, context.getString(R.string.push_report, data["name"].orEmpty()),
+                    context.getString(ReportReason.of(data["reason"]).label), now,
+                )
+            }
             "expelled" -> news("expelled", context.getString(R.string.push_expelled), context.getString(R.string.push_expelled_text, by))
         }
     }
