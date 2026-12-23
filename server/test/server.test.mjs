@@ -2,13 +2,14 @@
 //   PB_BIN=/path/to/pocketbase node --test server/test/server.test.mjs
 import { test, before, after } from "node:test"
 import assert from "node:assert/strict"
-import { execFileSync, spawn } from "node:child_process"
+import { execFile, execFileSync, spawn } from "node:child_process"
 import { createVerify, generateKeyPairSync } from "node:crypto"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { promisify } from "node:util"
 
 const BIN = process.env.PB_BIN ?? "/opt/sicmatik/pocketbase"
 const PORT = process.env.PB_PORT ?? "18091"
@@ -355,6 +356,71 @@ test("Monday's results name last week's winners", async () => {
   const { event, winner, points, shit, piss, show } = received("phone-0")[0].data
   assert.deepEqual({ event, winner, points, shit, piss, show }, { event: "results", winner: "Şükrü & Jc", points: "3", shit: "Şükrü", piss: "Jc", show: "1" })
   assert.equal(received("phone-2")[0].data.show, "0")
+})
+
+// --- reminders ---------------------------------------------------------------
+
+const ALL = { logs: true, overtakes: true, results: true, reminders: true, dog: true, pokes: true }
+/** Runs the quarter-hourly check as if it were another moment. */
+const remindAt = (time) =>
+  promisify(execFile)(BIN, ["remind", time, ...flags], { env: { ...process.env, PUSH_DIR: join(dir, "push") } })
+
+test("the smart reminder reaches only its player, and only once a day", async () => {
+  await register("phone-0", 0, ALL)
+  await register("phone-1", 1, { ...ALL, reminders: false })
+  // Sunday 2027-03-07 in Istanbul. Player 1 has 4 points, player 0 has 3.
+  const add = (i, type, at) => api("POST", logs, { as: "admin", body: { player: players[i].id, by: players[i].id, type, at } })
+  await add(0, "shit", "2027-03-06 09:00:00.000Z")
+  await add(1, "shit", "2027-03-06 09:00:00.000Z")
+  await add(1, "piss", "2027-03-06 10:00:00.000Z")
+  google.sent.length = 0
+  await remindAt("2027-03-07T16:45:00Z")
+  assert.equal(google.sent.length, 0, "19:45 is too early")
+  await remindAt("2027-03-07T17:00:00Z")
+  assert.equal(received("phone-1").length, 0, "switched off")
+  const [m] = received("phone-0")
+  assert.deepEqual(
+    [m.data.event, m.data.kind, m.data.gap, m.data.shits, m.data.rival, m.data.show],
+    ["reminder", "chase", "1", "1", "Işıl Ğöçü", "1"],
+  )
+  assert.deepEqual([m.android.priority, m.android.ttl], ["HIGH", "7200s"])
+  await remindAt("2027-03-07T17:15:00Z")
+  assert.equal(google.sent.length, 1)
+})
+
+test("the dog's walk goes to whoever asked for it", async () => {
+  await api("POST", logs, { as: "admin", body: { player: players[3].id, by: players[0].id, type: "piss", at: "2027-03-08 05:00:00.000Z" } })
+  await register("phone-2", 2, { ...ALL, dog: false, reminders: false, pokes: false })
+  google.sent.length = 0
+  await remindAt("2027-03-08T13:15:00Z")
+  await remindAt("2027-03-08T13:30:00Z")
+  const walks = google.sent.filter((m) => m.data.event === "dog")
+  assert.deepEqual(walks.map((m) => m.token).sort(), ["phone-0", "phone-1"])
+  assert.deepEqual([walks[0].data.name, walks[0].data.type, Number(walks[0].data.at)], ["Jc", "piss", Date.parse("2027-03-08T05:00:00Z")])
+})
+
+test("the server checks by itself every quarter of an hour", async () => {
+  const crons = await api("GET", "crons", { as: "admin" })
+  assert.equal(crons.data.find((c) => c.id === "reminders").expression, "*/15 * * * *")
+  assert.equal((await api("POST", "crons/reminders", { as: "admin" })).status, 204)
+})
+
+test("poke a friend, then wait three hours", async () => {
+  const poke = (from, to, as = "app") => api("POST", "sicmatik/poke", { as, body: { from: players[from].id, to: players[to].id } })
+  google.sent.length = 0
+  assert.equal((await poke(0, 1)).data.result, "sent")
+  assert.equal(google.sent.length, 1)
+  assert.deepEqual([google.sent[0].token, google.sent[0].data.event, google.sent[0].data.name], ["phone-1", "poke", "Şükrü"])
+  const again = (await poke(0, 1)).data
+  assert.equal(again.result, "soon")
+  assert.ok(again.wait > 3 * 3600 - 60 && again.wait <= 3 * 3600)
+  assert.equal((await poke(1, 0)).data.result, "sent", "poking back is allowed")
+  assert.equal((await poke(0, 2)).data.result, "unreachable", "pokes are off there")
+  assert.equal((await poke(0, 2)).data.result, "unreachable", "and that didn't use it up")
+  assert.equal((await poke(0, 3)).status, 400, "not the dog")
+  assert.equal((await poke(0, 0)).status, 400)
+  assert.equal((await poke(0, 1, null)).status, 401)
+  assert.equal((await api("GET", "collections/nudges/records", { as: "app" })).status, 403)
 })
 
 test("repeated wrong passwords get rate limited", async () => {

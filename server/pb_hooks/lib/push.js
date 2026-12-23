@@ -47,8 +47,8 @@ function accessToken(cfg) {
   return res.json.access_token
 }
 
-/** `show` decides whether the phone makes a sound or only refreshes quietly. */
-function send(cfg, token, device, data, show) {
+/** `show` decides whether the phone makes a sound or only refreshes quietly. Returns whether it was accepted. */
+function send(cfg, token, device, { data, show, hours = 12 }) {
   const res = $http.send({
     method: "POST",
     url: `${cfg.fcm_url || "https://fcm.googleapis.com"}/v1/projects/${cfg.project_id}/messages:send`,
@@ -57,26 +57,27 @@ function send(cfg, token, device, data, show) {
       message: {
         token: device.getString("token"),
         data: Object.assign({ show: show ? "1" : "0" }, data),
-        android: { priority: show ? "HIGH" : "NORMAL", ttl: "43200s" },
+        android: { priority: show ? "HIGH" : "NORMAL", ttl: `${hours * HOUR}s` },
       },
     }),
     timeout: TIMEOUT,
   })
-  if (res.statusCode === 200) return
+  if (res.statusCode === 200) return true
   if (res.statusCode === 401) $app.store().remove("push_token")
   if (res.statusCode === 404) {
     $app.delete(device) // the app was removed from that phone
-    return
+    return false
   }
   throw new Error(`Firebase answered ${res.statusCode}`)
 }
 
-/** Sends to every phone `pick` returns something for. A failure never reaches the caller. */
+/** Sends to every phone `pick` returns something for, and counts them. A failure never reaches the caller. */
 function broadcast(pick) {
+  let sent = 0
   const cfg = config()
-  if (!cfg) return
+  if (!cfg) return sent
   const devices = $app.findAllRecords("devices")
-  if (devices.length === 0) return
+  if (devices.length === 0) return sent
   const started = Date.now()
   try {
     const token = accessToken(cfg)
@@ -84,7 +85,7 @@ function broadcast(pick) {
       const message = pick(device)
       if (!message) continue
       try {
-        send(cfg, token, device, message.data, message.show)
+        if (send(cfg, token, device, message)) sent++
       } catch (err) {
         // One bad phone is skipped, but if Google itself is slow, don't wait again for each one.
         if (Date.now() - started >= TIMEOUT * 1000) throw err
@@ -94,6 +95,7 @@ function broadcast(pick) {
   } catch (err) {
     $app.logger().warn("push stopped", "error", String(err))
   }
+  return sent
 }
 
 /** Monday of the week a moment falls in, in Istanbul, as YYYY-MM-DD. */
@@ -175,4 +177,78 @@ function results() {
   broadcast((device) => ({ data, show: device.getBool("results") }))
 }
 
-module.exports = { logged, changed, results, weekOf }
+function logsOf(player, since) {
+  const rows = arrayOf(new DynamicModel({ type: "", at: 0 }))
+  $app.db()
+    .newQuery("SELECT type, CAST(strftime('%s', at) AS INTEGER) AS at FROM logs WHERE player = {:player} AND deleted = false AND at >= {:since}")
+    .bind({ player, since: new Date(since * 1000).toISOString().replace("T", " ") })
+    .all(rows)
+  return rows.map((row) => ({ type: row.type, at: row.at }))
+}
+
+function lastNudge(kind, player, sender) {
+  const match = sender ? { kind, player, sender } : { kind, player }
+  const [last] = $app.findRecordsByFilter("nudges", Object.keys(match).map((k) => `${k} = {:${k}}`).join(" && "), "-at", 1, 0, match)
+  return last ? last.getInt("at") : 0
+}
+
+/** Written down before sending, so a slow or failing Google can't cause the same one twice. */
+function remember(kind, player, now, sender) {
+  const nudge = new Record($app.findCollectionByNameOrId("nudges"))
+  nudge.load({ kind, player, sender: sender || "", at: now })
+  $app.save(nudge)
+  return nudge
+}
+
+/** Runs every quarter of an hour. When and what is decided in reminders.js. */
+function remind(now) {
+  const { forPlayer, forDog } = require(`${__hooks}/lib/reminders.js`)
+  $app.db().newQuery("DELETE FROM nudges WHERE at < {:old}").bind({ old: now - 7 * 24 * HOUR }).execute()
+  const devices = $app.findAllRecords("devices")
+  const table = scores(weekOf(now))
+  for (const record of $app.findAllRecords("players")) {
+    const player = record.id
+    if (record.getString("kind") === "dog") {
+      if (!devices.some((d) => d.getBool("dog"))) continue
+      const last = forDog({ logs: logsOf(player, now - 3 * 24 * HOUR), lastSent: lastNudge("dog", player), now })
+      if (!last) continue
+      remember("dog", player, now)
+      const data = { event: "dog", player, name: record.getString("name"), type: last.type, at: String(last.at * 1000) }
+      broadcast((device) => (device.getBool("dog") ? { data, show: true, hours: 2 } : null))
+      continue
+    }
+    const wants = (d) => d.getString("player") === player && d.getBool("reminders")
+    if (!devices.some(wants)) continue
+    const due = forPlayer({ player, logs: logsOf(player, now - 400 * 24 * HOUR), table, lastSent: lastNudge("reminder", player), now })
+    if (!due) continue
+    remember("reminder", player, now)
+    const data = {
+      event: "reminder",
+      kind: due.kind,
+      streak: String(due.streak || 0),
+      gap: String(due.gap || 0),
+      shits: String(due.shits || 0),
+      rival: (due.rivals || []).map(name).join(" & "),
+    }
+    broadcast((device) => (wants(device) ? { data, show: true, hours: 2 } : null))
+  }
+}
+
+const POKE_PAUSE = 3 * HOUR
+
+/** One player pokes another. Says what happened, and how many seconds to wait if it was too soon. */
+function poke(from, to, now) {
+  const [sender, target] = [$app.findRecordById("players", from), $app.findRecordById("players", to)]
+  if (from === to || target.getString("kind") === "dog") throw new BadRequestError("Only friends can be poked.")
+  const wait = lastNudge("poke", to, from) + POKE_PAUSE - now
+  if (wait > 0) return { result: "soon", wait }
+  const nudge = remember("poke", to, now, from)
+  const { isDaytime } = require(`${__hooks}/lib/reminders.js`)
+  const data = { event: "poke", player: from, name: sender.getString("name"), silent: isDaytime(now) ? "0" : "1" }
+  const phones = broadcast((device) => (device.getString("player") === to && device.getBool("pokes") ? { data, show: true, hours: 3 } : null))
+  if (phones > 0) return { result: "sent", wait: POKE_PAUSE }
+  $app.delete(nudge) // nobody noticed, so it doesn't count
+  return { result: "unreachable", wait: 0 }
+}
+
+module.exports = { logged, changed, results, remind, poke, weekOf }

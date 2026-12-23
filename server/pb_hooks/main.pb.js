@@ -39,9 +39,22 @@ cronAdd("week_results", "0 6 * * 1", () => {
   require(`${__hooks}/lib/push.js`).results()
 })
 
+// Decides four times an hour whether anyone needs a reminder.
+cronAdd("reminders", "*/15 * * * *", () => {
+  require(`${__hooks}/lib/push.js`).remind(Math.floor(Date.now() / 1000))
+})
+
+routerAdd("POST", "/api/sicmatik/poke", (e) => {
+  const body = new DynamicModel({ from: "", to: "" })
+  e.bindBody(body)
+  return e.json(200, require(`${__hooks}/lib/push.js`).poke(body.from, body.to, Math.floor(Date.now() / 1000)))
+}, $apis.requireAuth("users"))
+
 // A phone tells us where to reach it, whose it is, and what it wants to hear about.
 routerAdd("POST", "/api/sicmatik/device", (e) => {
-  const body = new DynamicModel({ token: "", player: "", logs: false, overtakes: false, results: false })
+  const body = new DynamicModel({
+    token: "", player: "", logs: false, overtakes: false, results: false, reminders: false, dog: false, pokes: false,
+  })
   e.bindBody(body)
   let device
   try {
@@ -51,6 +64,7 @@ routerAdd("POST", "/api/sicmatik/device", (e) => {
   }
   device.load({
     token: body.token, player: body.player, logs: body.logs, overtakes: body.overtakes, results: body.results,
+    reminders: body.reminders, dog: body.dog, pokes: body.pokes,
   })
   $app.save(device)
   return e.noContent(204)
@@ -75,5 +89,16 @@ $app.rootCmd.addCommand(new Command({
     group.setPassword(args[0])
     $app.save(group)
     console.log("group key saved")
+  },
+}))
+
+// pocketbase remind [time]
+// Sends the reminders that are due now, or would be at another time. For testing.
+$app.rootCmd.addCommand(new Command({
+  use: "remind",
+  short: "Send the reminders that are due",
+  run: (cmd, args) => {
+    const now = args.length > 0 ? Date.parse(args[0]) : Date.now()
+    require(`${__hooks}/lib/push.js`).remind(Math.floor(now / 1000))
   },
 }))
