@@ -25,8 +25,8 @@ android {
         applicationId = "com.sicismatik.app" // as registered in Firebase
         minSdk = 28
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
         buildConfigField("String", "SERVER", "\"https://77.42.73.172:8443\"")
         buildConfigField("String", "GROUP_KEY", "\"${secrets.getProperty("groupKey", "")}\"")
     }

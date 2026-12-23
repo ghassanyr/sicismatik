@@ -6,7 +6,7 @@
 
     <style name="Theme.Sicmatik.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/gold</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_photo</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_fg</item>
         <item name="postSplashScreenTheme">@style/Theme.Sicmatik</item>
     </style>
 </resources>
