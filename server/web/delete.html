@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hesabını sil · Sıçışmatik</title>
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
+<script src="/delete.js" defer></script>
+</head>
+<body class="text">
+<main>
+
+<article data-lang="tr" lang="tr">
+<header><span class="faint">Sıçışmatik</span><button data-speak="en" hidden>English</button></header>
+<h1>Hesabını ve verilerini sil</h1>
+<p>Uygulama yüklüyse profilini aç, en alttaki "Hesabımı sil"e dokun. Yüklü değilse buradan silebilirsin.</p>
+<h2>Neler silinir?</h2>
+<ul>
+<li>Hesabın, ismin, fotoğrafın, bütün kayıtların, notların ve tepkilerin; eski gruplarındakiler de. Arkadaşlarının eski haftalarda gördüğü sonuçlar sen olmadan yeniden hesaplanır.</li>
+<li>Grubunda senden başka kimse yoksa grup ve evcil hayvanları da.</li>
+</ul>
+<p>Hemen silinir ve geri alınamaz. Yedeklerden en geç 10 gün içinde, IP adresi içeren teknik kayıtlardan en geç 15 gün içinde kaybolur. Evcil hayvanlar için girdiğin kayıtlar, senin adın olmadan grupta kalır.</p>
+</article>
+
+<article data-lang="en" lang="en">
+<header><span class="faint">Sıçışmatik</span><button data-speak="tr" hidden>Türkçe</button></header>
+<h1>Delete your account and data</h1>
+<p>If you have the app, open your profile and tap "Delete my account" at the bottom. If you don't, you can delete it here.</p>
+<h2>What is deleted?</h2>
+<ul>
+<li>Your account, name, photo and all your logs, notes and reactions, in earlier groups as well. The results your friends see for past weeks are worked out again without you.</li>
+<li>If nobody else is in your group, the group and its pets too.</li>
+</ul>
+<p>It happens at once and can't be undone. Backups lose it within 10 days, and technical logs with IP addresses within 15 days. Logs you made for a pet stay in the group, without your name.</p>
+</article>
+
+<section class="card" id="google" hidden>
+  <p data-lang="tr">Önce hangi hesap olduğunu Google ile göster.</p>
+  <p data-lang="en" lang="en">First show us which account it is, with Google.</p>
+  <div class="google"></div>
+</section>
+
+<section class="card" id="choose" hidden>
+  <button class="button" id="download"><span data-lang="tr">Verilerimi indir</span><span data-lang="en" lang="en">Download my data</span></button>
+  <button class="button quiet" id="ask"><span data-lang="tr">Hesabımı sil</span><span data-lang="en" lang="en">Delete my account</span></button>
+</section>
+
+<section class="card" id="sure" hidden>
+  <p data-lang="tr"><b>Emin misin?</b> Her şey silinir ve geri gelmez.</p>
+  <p data-lang="en" lang="en"><b>Are you sure?</b> Everything is deleted and won't come back.</p>
+  <button class="button danger" id="delete"><span data-lang="tr">Evet, hepsini sil</span><span data-lang="en" lang="en">Yes, delete everything</span></button>
+  <button class="button quiet" id="cancel"><span data-lang="tr">Vazgeç</span><span data-lang="en" lang="en">Cancel</span></button>
+</section>
+
+<section class="card" id="done" role="status" hidden>
+  <p data-lang="tr"><b>Hesabın silindi.</b></p>
+  <p data-lang="en" lang="en"><b>Your account is deleted.</b></p>
+</section>
+
+<section class="card alert" id="unknown" role="alert" hidden>
+  <p data-lang="tr">Bu Google hesabıyla açılmış bir Sıçışmatik hesabı yok. Başka bir hesap dene.</p>
+  <p data-lang="en" lang="en">There is no Sıçışmatik account for this Google account. Try another one.</p>
+</section>
+
+<section class="card alert" id="failed" role="alert" hidden>
+  <p data-lang="tr">Olmadı. Sayfayı yenileyip tekrar dene.</p>
+  <p data-lang="en" lang="en">That didn't work. Reload the page and try again.</p>
+</section>
+
+<section class="card">
+  <p data-lang="tr">Google ile giriş yapamıyor musun? <a href="mailto:sicismatik@gmail.com?subject=Hesab%C4%B1m%C4%B1%20sil">sicismatik@gmail.com</a> adresine yaz: uygulamadaki ismini ve davet kodunu ekle. En geç 30 gün içinde yanıtlarız.</p>
+  <p data-lang="en" lang="en">Can't sign in with Google? Write to <a href="mailto:sicismatik@gmail.com?subject=Delete%20my%20account">sicismatik@gmail.com</a> with your name in the app and your invite code. We answer within 30 days.</p>
+</section>
+
+</main>
+</body>
+</html>

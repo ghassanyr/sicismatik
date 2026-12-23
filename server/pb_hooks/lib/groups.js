@@ -43,24 +43,32 @@ function newGroup(app, timezone) {
   return group
 }
 
-/** What someone takes along to their next seat. */
-function profileOf(app, seat) {
-  const profile = { name: seat.getString("name"), color: seat.getString("color"), photo: null }
+/** Someone's photo as { bytes, type }, or null. */
+function readPhoto(app, seat) {
   const photo = seat.getString("photo")
-  if (photo) {
-    const files = app.newFilesystem()
-    try {
-      const reader = files.getReader(`${seat.baseFilesPath()}/${photo}`)
-      profile.photo = $filesystem.fileFromBytes(toBytes(reader), `photo${photo.slice(photo.lastIndexOf("."))}`)
-      reader.close()
-    } catch (err) {
-      app.logger().warn("photo not copied", "error", String(err)) // not worth keeping someone in a group for
-    } finally {
-      files.close()
-    }
+  if (!photo) return null
+  const files = app.newFilesystem()
+  try {
+    const reader = files.getReader(`${seat.baseFilesPath()}/${photo}`)
+    const bytes = toBytes(reader)
+    reader.close()
+    return { bytes, type: photo.slice(photo.lastIndexOf(".") + 1) }
+  } catch (err) {
+    app.logger().warn("photo not read", "error", String(err)) // not worth keeping someone in a group for
+    return null
+  } finally {
+    files.close()
   }
-  return profile
 }
+
+/** A copy of it, to put somewhere else. */
+function photoOf(app, seat) {
+  const photo = readPhoto(app, seat)
+  return photo && $filesystem.fileFromBytes(photo.bytes, `photo.${photo.type}`)
+}
+
+/** What someone takes along to their next seat. */
+const profileOf = (app, seat) => ({ name: seat.getString("name"), color: seat.getString("color"), photo: photoOf(app, seat) })
 
 function sit(app, user, seat) {
   seat.set("user", user.id)
@@ -82,8 +90,12 @@ function newSeat(app, user, group, profile) {
 function vacate(app, seat) {
   const group = seat.getString("group")
   close(app, seat)
+  sweep(app, group)
+}
+
+/** After the last one out. Nobody can see the pets any more, and an empty group is no use to anyone. */
+function sweep(app, group) {
   if (seated(app, group).some((p) => p.getString("kind") === "human")) return
-  // The last one out. Nobody can see the pets any more, and an empty group is no use to anyone.
   for (const pet of app.findRecordsByFilter("players", "group = {:group} && kind = 'pet'", "", 0, 0, { group })) app.delete(pet)
   if (app.countRecords("players", $dbx.hashExp({ group })) === 0) app.delete(app.findRecordById("groups", group))
 }
@@ -166,4 +178,4 @@ function renewCode(app, groupId) {
   return group.getString("invite_code")
 }
 
-module.exports = { LIMIT, newCode, checkRoom, place, newGroup, newSeat, seatOf, seated, join, leave, remove, renewCode }
+module.exports = { LIMIT, newCode, checkRoom, place, newGroup, newSeat, seatOf, seated, sweep, readPhoto, photoOf, join, leave, remove, renewCode }

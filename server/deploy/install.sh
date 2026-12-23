@@ -64,6 +64,23 @@ for _ in $(seq 50); do
 done
 curl -fsS -o /dev/null "http://127.0.0.1:$port/api/health" || { journalctl -u "$name" -n 30 --no-pager; exit 1; }
 echo "$name runs PocketBase $version on port $port"
+
+fill command.sh | install -m 755 /dev/stdin "/usr/local/bin/$name"
+fill backup.sh | install -m 755 /dev/stdin "$app/backup"
+cat > "/etc/systemd/system/$name-backup.service" <<EOF
+[Service]
+Type=oneshot
+ExecStart=$app/backup
+EOF
+cat > "/etc/systemd/system/$name-backup.timer" <<EOF
+[Timer]
+OnCalendar=*-*-* 01:20 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --quiet --now "$name-backup.timer"
 grep -q '^GOOGLE_CLIENT_ID=.' /etc/sicmatik/env || echo "TO DO: nobody can sign in until GOOGLE_CLIENT_ID is in /etc/sicmatik/env"
 
 # --- the outside ---------------------------------------------------------------

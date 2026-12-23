@@ -4,6 +4,8 @@
 const MAX_AGE_SECONDS = 48 * 60 * 60
 const CLOCK_SKEW_SECONDS = 2 * 60
 
+const EMOJIS = ["👏", "😂", "🔥", "🤢", "👑", "💀"] // the same as in LogSheet.kt in the app
+
 const refuse = (code, message) => new BadRequestError(message, { at: new ValidationError(code, message) })
 
 /** Rejects log times in the future or more than 48 hours old. */
@@ -24,6 +26,13 @@ function signLog(record, me) {
   record.set("by", player.getString("kind") === "pet" ? me.getString("player") : player.id)
 }
 
+/** Only what the app offers, or else this would be a place for messages that nobody can report. */
+function checkEmoji(record) {
+  if (!EMOJIS.includes(record.getString("emoji"))) {
+    throw new BadRequestError("Unknown reaction.", { emoji: new ValidationError("emoji_unknown", "Unknown reaction.") })
+  }
+}
+
 /** A phone sends the whole record back. These parts of it never change. */
 function keep(record, ...fields) {
   for (const field of fields) record.set(field, record.original().get(field))
@@ -38,4 +47,4 @@ function placePet(app, pet, me) {
   place(app, pet, group)
 }
 
-module.exports = { checkLogTime, signLog, keep, placePet }
+module.exports = { checkLogTime, signLog, checkEmoji, keep, placePet }

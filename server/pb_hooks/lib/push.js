@@ -155,6 +155,7 @@ function logged(log) {
   const data = { event: "log", log: log.id, player, name: name(player), type, at: String(at * 1000) }
   const recent = now - at < HOUR // logs that were stuck offline arrive without a sound
   const author = userOf(from)
+  const blockers = require(`${__hooks}/lib/safety.js`).blockersOf(author)
 
   broadcast(phones, (device) => {
     const owner = device.getString("user")
@@ -162,7 +163,7 @@ function logged(log) {
     const overtaken = passed.includes(owner) && device.getBool("overtakes")
     return {
       data: Object.assign({ overtaken: overtaken ? "1" : "0" }, data),
-      show: recent && (overtaken || device.getBool("logs")),
+      show: recent && !blockers.includes(owner) && (overtaken || device.getBool("logs")),
     }
   })
 }
@@ -187,6 +188,17 @@ function removed({ name, user, group, by }) {
   const from = by.getString("name")
   broadcast(phonesIn(group), (device) => (device.getString("user") === by.getString("user") ? null : { data: { event: "removed", name, by: from }, show: true }))
   broadcast(phonesOf(user), () => ({ data: { event: "expelled", by: from }, show: true }))
+}
+
+/** Someone deleted their account. Quietly, so that phones forget them too. */
+function departed(groups) {
+  for (const group of groups) broadcast(phonesIn(group), () => ({ data: { event: "sync" }, show: false }))
+}
+
+/** There is a new report. Only we hear about it. */
+function reported(report) {
+  const data = { event: "report", reason: report.getString("reason"), name: report.getString("name") }
+  broadcast($app.findRecordsByFilter("devices", "user.moderator = true"), () => ({ data, show: true, hours: 72 }))
 }
 
 /** Monday from 09:00 on the group's clock: who won the week that just ended. Once for each week. */
@@ -295,6 +307,8 @@ function poke(sender, to, now) {
   const group = $app.findRecordById("groups", sender.getString("group"))
   const target = playersIn(group.id).find((p) => p.id === to)
   if (!target || target.id === sender.id || target.getString("kind") === "pet") throw new BadRequestError("Only friends can be poked.")
+  // Doesn't give away that they were blocked: it looks the same as having pokes switched off.
+  if (require(`${__hooks}/lib/safety.js`).blockersOf(sender.getString("user")).includes(target.getString("user"))) return { result: "unreachable", wait: 0 }
   const wait = lastNudge("poke", to, sender.id) + POKE_PAUSE - now
   if (wait > 0) return { result: "soon", wait }
   const nudge = remember("poke", to, now, sender.id)
@@ -306,4 +320,4 @@ function poke(sender, to, now) {
   return { result: "unreachable", wait: 0 }
 }
 
-module.exports = { logged, changed, joined, removed, results, remind, poke }
+module.exports = { logged, changed, joined, removed, departed, reported, results, remind, poke }

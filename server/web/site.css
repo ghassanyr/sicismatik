@@ -1,0 +1,30 @@
+:root { --back: #fff4df; --card: #fffcf5; --text: #43281a; --faint: #85674f; --line: #f0dfc2; --gold: #ffc531; --alert: #b3261e; color-scheme: light dark }
+@media (prefers-color-scheme: dark) { :root { --back: #1c120b; --card: #2b1d13; --text: #fcebd0; --faint: #bfa184; --line: #46301f; --alert: #ff9d8f } }
+* { box-sizing: border-box; margin: 0 }
+[hidden] { display: none !important }
+body { min-height: 100svh; padding: 24px; background: var(--back); color: var(--text); font: 500 17px/1.5 system-ui, sans-serif; overflow-wrap: anywhere }
+h1 { font-size: 34px; line-height: 1.15; text-wrap: balance }
+h2 { font-size: 21px; line-height: 1.3; margin-top: 18px }
+a { color: inherit; text-underline-offset: 3px }
+.faint { color: var(--faint) }
+.alert { color: var(--alert) }
+.button { display: block; width: 100%; border: 0; border-radius: 99px; padding: 15px; background: var(--gold); color: #43281a; font: inherit; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer }
+.button.quiet { background: var(--line); color: var(--text) }
+.button.danger { background: var(--alert); color: var(--back) }
+.button:disabled { opacity: .5; cursor: default }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; border-radius: 6px }
+.button:focus-visible { border-radius: 99px }
+
+/* A few words in the middle of the screen. */
+.sign { display: grid; place-items: center; text-align: center }
+.sign main { width: min(100%, 380px); display: grid; gap: 18px }
+#code { background: var(--card); border-radius: 28px; padding: 18px; font-size: 34px; font-weight: 800; letter-spacing: 3px; user-select: all }
+
+/* Something to read. */
+.text main { width: min(100%, 680px); margin: 0 auto 48px }
+.text article { display: grid; gap: 12px }
+.text ul { padding-left: 22px; display: grid; gap: 6px }
+.text header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px }
+.text header button { border: 0; border-radius: 99px; padding: 10px 16px; background: var(--line); color: var(--text); font: inherit; font-size: 15px; cursor: pointer }
+.card { background: var(--card); border-radius: 28px; padding: 22px; display: grid; gap: 14px; margin-top: 12px }
+.card .google { min-height: 44px; color-scheme: light }

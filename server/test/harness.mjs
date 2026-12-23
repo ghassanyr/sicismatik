@@ -116,7 +116,7 @@ export async function start(port, prepare) {
   const people = {}
   /** Signs someone in, and remembers their token and where they sit. */
   async function signIn(who, extra = {}) {
-    const r = await api("POST", "sicmatik/signin", { body: { token: idToken({ sub: `google-${who}` }), name: who, timezone: "Europe/Istanbul", ...extra } })
+    const r = await api("POST", "sicmatik/signin", { body: { token: idToken({ sub: `google-${who}` }), name: who, timezone: "Europe/Istanbul", terms: 1, ...extra } })
     if (r.status !== 200) throw new Error(`sign-in failed: ${JSON.stringify(r.data)}`)
     tokens[who] = r.data.token
     people[who] = r.data.record.player
@@ -153,6 +153,8 @@ export async function start(port, prepare) {
     url, dir, google, tokens, people, api, idToken, signIn, groupOf, joinGroup, listen, run,
     /** Runs a command next to the running server, as if it were another moment. */
     at: (command, time) => promisify(execFile)(BIN, [command, time, ...flags], { env }),
+    /** Any other command. Doesn't hold up the stand-in for Google, which `run` does. */
+    command: async (...args) => (await promisify(execFile)(BIN, [...args, ...flags], { env })).stdout,
     output: () => output,
     stop() {
       server.kill()

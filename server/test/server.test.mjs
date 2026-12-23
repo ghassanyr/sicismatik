@@ -296,8 +296,9 @@ test("the server checks by itself every quarter of an hour", async () => {
 test("poke a friend, then wait three hours", async () => {
   const poke = (from, to) => api("POST", "sicmatik/poke", { as: from, body: { to: people[to] } })
   google.sent.length = 0
+  const pokes = () => google.sent.filter((m) => m.data.event === "poke") // the timers from the test before may still be busy
   assert.equal((await poke("Şükrü", "Işıl")).data.result, "sent")
-  assert.deepEqual(google.sent.map((m) => [m.token, m.data.event, m.data.name]), [["phone-1", "poke", "Şükrü"]])
+  assert.deepEqual(pokes().map((m) => [m.token, m.data.name]), [["phone-1", "Şükrü"]])
   const again = (await poke("Şükrü", "Işıl")).data
   assert.equal(again.result, "soon")
   assert.ok(again.wait > 3 * 3600 - 60 && again.wait <= 3 * 3600)
