@@ -124,6 +124,7 @@
     <string name="continue_with_google">Continue with Google</string>
     <string name="signing_in">Signing in…</string>
     <string name="sign_in_failed">Couldn\'t sign in. Check your connection and try again.</string>
+    <string name="no_google_account">No Google account found. Add one in your phone\'s settings and try again.</string>
     <string name="sign_in_again">You need to sign in again.</string>
     <string name="invited">Your invite is ready. Sign in and you can join the group.</string>
     <string name="group">Group</string>

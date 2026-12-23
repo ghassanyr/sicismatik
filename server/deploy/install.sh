@@ -47,8 +47,8 @@ if ! "$app/pocketbase" --version 2>/dev/null | grep -q " $version\$"; then
   mv "$app/pocketbase.new" "$app/pocketbase"
 fi
 
-rm -rf "$app/pb_hooks" "$app/pb_migrations"
-cp -r "$here/../pb_hooks" "$here/../pb_migrations" "$app/"
+rm -rf "$app/pb_hooks" "$app/pb_migrations" "$app/web"
+cp -r "$here/../pb_hooks" "$here/../pb_migrations" "$here/../web" "$app/"
 chown -R root:root "$app"
 chmod -R u=rwX,go=rX "$app"
 

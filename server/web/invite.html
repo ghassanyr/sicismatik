@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sıçışmatik</title>
+<style>
+  :root { --back: #fff4df; --card: #fffcf5; --text: #43281a; --faint: #85674f; --gold: #ffc531; color-scheme: light dark }
+  @media (prefers-color-scheme: dark) { :root { --back: #1c120b; --card: #2b1d13; --text: #fcebd0; --faint: #bfa184 } }
+  * { box-sizing: border-box; margin: 0 }
+  body { min-height: 100svh; display: grid; place-items: center; padding: 24px; background: var(--back); color: var(--text); font: 500 17px/1.45 system-ui, sans-serif; text-align: center }
+  main { width: min(100%, 380px); display: grid; gap: 18px }
+  h1 { font-size: 34px; line-height: 1.15 }
+  p { color: var(--faint) }
+  #code { background: var(--card); border-radius: 28px; padding: 18px; font-size: 34px; font-weight: 800; letter-spacing: 3px; user-select: all }
+  a { display: block; background: var(--gold); color: #43281a; border-radius: 99px; padding: 15px; font-weight: 700; text-decoration: none }
+  a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-en="You're invited">Davetlisin</h1>
+  <p data-en="A friend wants you in their group on Sıçışmatik.">Bir arkadaşın seni Sıçışmatik'teki grubuna çağırıyor.</p>
+  <div id="code"></div>
+  <a href="https://play.google.com/store/apps/details?id=com.sicismatik.app" data-en="Get the app">Uygulamayı indir</a>
+  <p data-en="After installing, open this link again. Or enter the code in the app, under Group.">Yükledikten sonra bu bağlantıyı tekrar aç. Ya da kodu uygulamada Grup sayfasına yaz.</p>
+</main>
+<script>
+  document.getElementById("code").textContent = location.pathname.split("/").pop().toUpperCase().replace(/(.{4})(?=.)/g, "$1 ")
+  if (!/^tr\b/i.test(navigator.language)) {
+    document.documentElement.lang = "en"
+    for (const e of document.querySelectorAll("[data-en]")) e.textContent = e.dataset.en
+  }
+</script>
+</body>
+</html>

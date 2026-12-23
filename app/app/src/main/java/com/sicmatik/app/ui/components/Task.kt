@@ -1,5 +1,6 @@
 package com.sicmatik.app.ui.components
 
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sicmatik.app.R
 import com.sicmatik.app.data.ApiException
+import com.sicmatik.app.data.NoGoogleAccount
 import com.sicmatik.app.ui.theme.palette
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +44,7 @@ class Task(private val scope: CoroutineScope) {
             try {
                 work()
             } catch (e: IOException) {
+                Log.w("Sicmatik", "didn't work", e)
                 error = reason(e) ?: failed
             } finally {
                 busy = false
@@ -50,6 +53,7 @@ class Task(private val scope: CoroutineScope) {
     }
 
     private fun reason(e: IOException): Int? = when {
+        e is NoGoogleAccount -> R.string.no_google_account
         e !is ApiException -> null
         e.status == ApiException.TOO_MANY -> R.string.too_many
         e.codeFor("group") == "code_unknown" -> R.string.code_unknown

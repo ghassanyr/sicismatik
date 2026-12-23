@@ -123,6 +123,7 @@
     <string name="continue_with_google">Google ile devam et</string>
     <string name="signing_in">Giriş yapılıyor…</string>
     <string name="sign_in_failed">Giriş yapılamadı. İnternetini kontrol edip tekrar dene.</string>
+    <string name="no_google_account">Google hesabı bulunamadı. Telefonunun ayarlarından ekleyip tekrar dene.</string>
     <string name="sign_in_again">Tekrar giriş yapman gerekiyor.</string>
     <string name="invited">Davetin hazır. Giriş yapınca gruba katılabilirsin.</string>
     <string name="group">Grup</string>
