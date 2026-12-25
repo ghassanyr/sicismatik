@@ -46,6 +46,19 @@ function signLog(record, me) {
   record.set("by", player.getString("kind") === "pet" ? me.getString("player") : player.id)
 }
 
+/** An emoji, stars for the place, or both. Not for your own log, because you'd give yourself five. */
+function checkReaction(record) {
+  const stars = record.getInt("stars") > 0
+  if (stars) {
+    const log = $app.findRecordById("logs", record.getString("log"))
+    if ((log.getString("by") || log.getString("player")) === record.getString("player")) {
+      throw new BadRequestError("You can't rate your own.", { stars: new ValidationError("stars_own", "You can't rate your own.") })
+    }
+  }
+  if (record.getString("emoji") === "" && (stars || record.getBool("deleted"))) return
+  checkEmoji(record)
+}
+
 /** Only what the app offers, or else this would be a place for messages that nobody can report. */
 function checkEmoji(record) {
   const { DOUBT } = require(`${__hooks}/lib/doubts.js`)
@@ -68,4 +81,4 @@ function placePet(app, pet, me) {
   place(app, pet, group)
 }
 
-module.exports = { checkLogTime, checkDailyLimit, signLog, checkEmoji, keep, placePet }
+module.exports = { checkLogTime, checkDailyLimit, signLog, checkReaction, keep, placePet }

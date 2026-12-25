@@ -61,6 +61,8 @@ test("details are optional but validated", async () => {
   assert.equal((await log("Şükrü", { rating: 6 })).status, 400)
   assert.equal((await log("Şükrü", { size: "colossal" })).status, 400)
   assert.equal((await log("Şükrü", { note: "x".repeat(141) })).status, 400)
+  assert.equal((await log("Şükrü", { place: "Ofis, 3. kat" })).data.place, "Ofis, 3. kat")
+  assert.equal((await log("Şükrü", { place: "x".repeat(61) })).status, 400)
   assert.equal((await log("Şükrü", { rating: 0, size: "", duration: 0, note: "" })).status, 200)
 })
 
@@ -83,6 +85,27 @@ test("one reaction per player per log, and only your own", async () => {
   assert.equal((await api("PATCH", `${path}/${first.data.id}`, { as: "Işıl", body: { emoji: "🔥" } })).status, 200)
   assert.equal((await api("PATCH", `${path}/${first.data.id}`, { as: "Deniz", body: { emoji: "💩" } })).status, 404)
   assert.equal((await api("POST", path, { as: "Deniz", body })).status, 400, "not in someone else's name")
+})
+
+test("friends give the place stars, with or without an emoji", async () => {
+  const path = "collections/reactions/records"
+  const l = (await log("Şükrü", { place: "Ofis" })).data.id
+  const rate = (who, body, on = l) => api("POST", path, { as: who, body: { log: on, player: people[who], ...body } })
+  const first = await rate("Işıl", { stars: 4 })
+  assert.deepEqual([first.status, first.data.stars, first.data.emoji], [200, 4, ""], first.text)
+  const change = (body) => api("PATCH", `${path}/${first.data.id}`, { as: "Işıl", body })
+  assert.deepEqual(await change({ emoji: "🔥" }).then((r) => [r.data.stars, r.data.emoji]), [4, "🔥"])
+  assert.equal((await change({ stars: 0 })).data.stars, 0, "only the emoji is left")
+  assert.equal((await change({ emoji: "" })).status, 400, "nothing at all isn't a reaction")
+  assert.equal((await change({ emoji: "", deleted: true })).status, 200)
+  for (const stars of [6, -1, 2.5]) assert.equal((await rate("Deniz", { stars })).status, 400, stars)
+  assert.equal((await rate("Deniz", {})).status, 400)
+  const own = await rate("Şükrü", { stars: 5 })
+  assert.deepEqual([own.status, own.data.data.stars.code], [400, "stars_own"])
+  assert.equal((await rate("Şükrü", { emoji: "👑" })).status, 200, "an emoji on your own was always fine")
+  const walk = (await log("Işıl", { player: people.Jc, place: "Park" })).data.id
+  assert.equal((await rate("Işıl", { stars: 5 }, walk)).status, 400, "nor for a pet you logged for")
+  assert.equal((await rate("Şükrü", { stars: 5 }, walk)).status, 200)
 })
 
 // --- push ------------------------------------------------------------------
