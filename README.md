@@ -79,7 +79,7 @@ For a Linux machine with systemd, nginx, certbot, `sqlite3` and `unzip`, and a d
 sudo server/deploy/install.sh <domain> live
 ```
 
-This installs PocketBase, the web pages, a certificate and a nightly backup. Run it again to update.
+This installs PocketBase, the web pages, a certificate and a nightly backup. To update it later, see [Updating the server](#updating-the-server).
 
 Then:
 
@@ -96,6 +96,26 @@ Then:
 | `sudo sicmatik moderator <name>` | Sends new reports to that person's phone |
 
 Backups go to `/var/backups/sicmatik` and are kept for 7 days. They are on the same machine, so keep a copy elsewhere too. `server/deploy/backup.sh` explains how to restore one.
+
+## Updating the server
+
+The server doesn't follow this folder by itself. After changing anything in `server/`, install it again. Update the server before you hand out a new app that needs it.
+
+```sh
+sudo systemctl stop sicmatik
+sudo cp -a /var/lib/sicmatik /var/backups/sicmatik-before-update
+sudo server/deploy/install.sh <domain> live
+```
+
+1. Stopping it first makes the copy complete. Logs made meanwhile wait on the phones and are sent later.
+2. The copy is for when something goes wrong. The nightly backup can be a day old.
+3. `install.sh` copies the new code to `/opt/sicmatik` and starts the server, which brings the database up to date by itself. It is done when it says `installed on https://<domain>`.
+
+Delete the copy within 10 days, because the privacy page promises that deleted accounts are gone from backups by then:
+
+```sh
+sudo rm -r /var/backups/sicmatik-before-update
+```
 
 ## Never commit
 
