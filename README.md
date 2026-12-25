@@ -49,6 +49,7 @@ You need a JDK (17 or newer), the Android SDK with `ANDROID_HOME` set, and Linux
    ./build.sh assembleDebug
    ./build.sh assembleRelease
    ```
+   The release ends up in the project's main folder as `sicismatik-<version>.apk`.
 
 To use your own server, change `domain` in `app/app/build.gradle.kts`. For invite links to open the app, put the SHA-256 of your signing key in `server/web/.well-known/assetlinks.json`.
 

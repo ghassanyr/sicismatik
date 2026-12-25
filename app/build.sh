@@ -12,6 +12,14 @@ if [[ "$*" == *Release* ]]; then
   export MALLOC_ARENA_MAX=2
   limit=1400
   gradle "-Dorg.gradle.jvmargs=-Xmx800m -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=96m -XX:CICompilerCount=2 -XX:+UseSerialGC" "$@"
+  if [[ "$*" == *assembleRelease* ]]; then
+    # Gradle needs its own copy to stay where it is.
+    out=app/build/outputs/apk/release
+    version=$(sed -n 's/.*"versionName": "\(.*\)".*/\1/p' $out/output-metadata.json)
+    apk=$(sed -n 's/.*"outputFile": "\(.*\)".*/\1/p' $out/output-metadata.json)
+    cp "$out/$apk" "../sicismatik-$version.apk"
+    echo "$(realpath "../sicismatik-$version.apk")"
+  fi
 else
   gradle "$@"
 fi
