@@ -22,7 +22,13 @@ function weekOf(at, zone, ago = 0) {
   return { monday: dateOf(monday), start: midnight(monday, zone), end: midnight(monday + 7, zone) }
 }
 
+/** When the day a moment falls in starts and ends. */
+function dayOf(at, zone) {
+  const today = Math.floor((at + offsetIn(zone)(at)) / DAY)
+  return { start: midnight(today, zone), end: midnight(today + 1, zone) }
+}
+
 /** A moment the way the database writes it, so the two can be compared. */
 const stored = (at) => new Date(at * 1000).toISOString().replace("T", " ")
 
-module.exports = { isZone, offsetIn, weekOf, stored }
+module.exports = { isZone, offsetIn, weekOf, dayOf, stored }

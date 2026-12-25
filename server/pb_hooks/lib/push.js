@@ -7,6 +7,7 @@
 const POINTS = { shit: 3, piss: 1 } // same as Scoring.kt in the app
 const HOUR = 60 * 60
 const DAY = 24 * HOUR
+const REPEAT_WITHIN = 5 * 60 // the same as in Repeats.kt in the app
 const TIMEOUT = 4 // seconds, because the phone that logged is waiting
 
 function config() {
@@ -117,7 +118,7 @@ function scores(group, week) {
     .newQuery(`
       SELECT l.player AS player, SUM(l.type = 'shit') AS shits, SUM(l.type = 'piss') AS pisses
       FROM logs l JOIN players p ON p.id = l.player
-      WHERE l.\`group\` = {:group} AND l.deleted = FALSE AND l.at >= {:start} AND l.at < {:end}
+      WHERE l.\`group\` = {:group} AND l.deleted = FALSE AND l.doubted = FALSE AND l.at >= {:start} AND l.at < {:end}
       GROUP BY l.player ORDER BY p.position, p.id
     `)
     .bind({ group, start: stored(week.start), end: stored(week.end) })
@@ -129,6 +130,16 @@ const thisWeek = (group, now) => require(`${__hooks}/lib/time.js`).weekOf(now, g
 
 function name(playerId) {
   return $app.findRecordById("players", playerId).getString("name")
+}
+
+/** The same again within a few minutes. It counts, but it is not worth a sound. */
+function isRepeat(log) {
+  const at = log.getString("at")
+  const since = new Date(Date.parse(at.replace(" ", "T")) - REPEAT_WITHIN * 1000).toISOString().replace("T", " ")
+  return $app.countRecords("logs", $dbx.exp(
+    "player = {:player} AND type = {:type} AND deleted = FALSE AND id != {:id} AND at > {:since} AND at <= {:at}",
+    { player: log.getString("player"), type: log.getString("type"), id: log.id, since, at },
+  )) > 0
 }
 
 function logged(log) {
@@ -153,7 +164,7 @@ function logged(log) {
     }
   }
   const data = { event: "log", log: log.id, player, name: name(player), type, at: String(at * 1000) }
-  const recent = now - at < HOUR // logs that were stuck offline arrive without a sound
+  const loud = now - at < HOUR && !isRepeat(log) // logs that were stuck offline arrive without a sound
   const author = userOf(from)
   const blockers = require(`${__hooks}/lib/safety.js`).blockersOf(author)
 
@@ -163,7 +174,7 @@ function logged(log) {
     const overtaken = passed.includes(owner) && device.getBool("overtakes")
     return {
       data: Object.assign({ overtaken: overtaken ? "1" : "0" }, data),
-      show: recent && !blockers.includes(owner) && (overtaken || device.getBool("logs")),
+      show: loud && !blockers.includes(owner) && (overtaken || device.getBool("logs")),
     }
   })
 }
@@ -175,6 +186,11 @@ function changed(log) {
   const author = userOf(log.getString("by") || log.getString("player"))
   const data = { event: log.getBool("deleted") ? "gone" : "sync", log: log.id }
   broadcast(phonesIn(log.getString("group")), (device) => (device.getString("user") === author ? null : { data, show: false }))
+}
+
+/** The group changed its mind about whether to believe a log. Whoever made it needs to know too. */
+function judged(author) {
+  broadcast(phonesOf(userOf(author)), () => ({ data: { event: "sync" }, show: false }))
 }
 
 /** Someone is new in the group. */
@@ -320,4 +336,4 @@ function poke(sender, to, now) {
   return { result: "unreachable", wait: 0 }
 }
 
-module.exports = { logged, changed, joined, removed, departed, reported, results, remind, poke }
+module.exports = { logged, changed, judged, joined, removed, departed, reported, results, remind, poke }

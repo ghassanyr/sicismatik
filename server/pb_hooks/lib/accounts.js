@@ -123,7 +123,7 @@ function dataOf(user) {
   const nameOf = {}
   for (const seat of seats) nameOf[seat.getString("group")] = $app.findRecordById("groups", seat.getString("group")).getString("name")
   const logs = (filter) => all("logs", filter, "at", me).map((log) =>
-    Object.assign(pick(log, "id", "type", "at", "rating", "size", "duration", "note", "deleted", "created"), { group: log.getString("group") }))
+    Object.assign(pick(log, "id", "type", "at", "rating", "size", "duration", "note", "deleted", "doubted", "created"), { group: log.getString("group") }))
   return {
     account: { google_account_number: user.getString("google_sub"), created: user.getString("created"), terms_version: user.getInt("terms_version"), terms_accepted_at: user.getString("terms_at") },
     profiles: seats.map((seat) => {

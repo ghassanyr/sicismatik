@@ -13,19 +13,22 @@ onRecordUpdateRequest((e) => {
 
 onRecordCreateRequest((e) => {
   if (!e.hasSuperuserAuth()) {
-    const { checkLogTime, signLog } = require(`${__hooks}/lib/rules.js`)
+    const { checkLogTime, checkDailyLimit, signLog } = require(`${__hooks}/lib/rules.js`)
     checkLogTime(e.record)
     signLog(e.record, e.auth)
+    checkDailyLimit(e.record)
   }
   e.next()
 }, "logs")
 
 onRecordUpdateRequest((e) => {
   if (!e.hasSuperuserAuth()) {
-    const { checkLogTime, keep } = require(`${__hooks}/lib/rules.js`)
-    keep(e.record, "player", "group", "by", "type")
+    const { checkLogTime, checkDailyLimit, keep } = require(`${__hooks}/lib/rules.js`)
+    keep(e.record, "player", "group", "by", "type", "doubted")
     // Only when the time itself changes, so old logs can still get a note or be deleted.
-    if (e.record.original().getDateTime("at").unix() !== e.record.getDateTime("at").unix()) checkLogTime(e.record)
+    const moved = e.record.original().getDateTime("at").unix() !== e.record.getDateTime("at").unix()
+    if (moved) checkLogTime(e.record)
+    if (moved || e.record.original().getBool("deleted")) checkDailyLimit(e.record)
   }
   e.next()
 }, "logs")
@@ -73,6 +76,17 @@ onRecordAfterUpdateSuccess((e) => {
     $app.logger().warn("push failed", "error", String(err))
   }
 }, "logs")
+
+for (const hook of [onRecordAfterCreateSuccess, onRecordAfterUpdateSuccess]) {
+  hook((e) => {
+    e.next()
+    try {
+      require(`${__hooks}/lib/doubts.js`).judge(e.record.getString("log"), Math.floor(Date.now() / 1000))
+    } catch (err) {
+      $app.logger().warn("doubts not counted", "error", String(err))
+    }
+  }, "reactions")
+}
 
 // Both look four times an hour whether there is something to say, on each group's own clock.
 cronAdd("week_results", "*/15 * * * *", () => {
