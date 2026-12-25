@@ -254,7 +254,7 @@ class ScreensTest {
         Sheet { ProfileSheet(everyone[0], { _, _, _ -> }, {}) { Mine() } }
     }
     @Composable private fun Mine() {
-        PhoneSettings(PushPrefs(overtakes = false), true, {}, {})
+        PhoneSettings(PushPrefs(overtakes = false), true, {}, {}, {})
         AccountSettings({ byteArrayOf() }, {}, {})
     }
 

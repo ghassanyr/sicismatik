@@ -90,6 +90,7 @@ import com.sicmatik.app.ui.theme.palette
 import com.sicmatik.app.ui.welcome.ConsentScreen
 import com.sicmatik.app.ui.welcome.Greeting
 import com.sicmatik.app.ui.welcome.WelcomeScreen
+import com.sicmatik.app.widget.ScoreWidgetReceiver
 import com.sicmatik.app.widget.SicmatikWidgetReceiver
 import java.io.IOException
 import kotlin.math.absoluteValue
@@ -341,6 +342,9 @@ private fun OpenPlayer(repository: Repository, crew: Crew, player: Player, onRep
             prefs, hasWalks = crew.pets.any { it.walks }, repository::setPushPrefs,
             onAddWidget = if (!canPin) null else {
                 { scope.launch { widgets.requestPinGlanceAppWidget(SicmatikWidgetReceiver::class.java) } }
+            },
+            onAddScores = if (!canPin) null else {
+                { scope.launch { widgets.requestPinGlanceAppWidget(ScoreWidgetReceiver::class.java) } }
             },
         )
         AccountSettings(repository::myData, repository::signOut, repository::deleteAccount)

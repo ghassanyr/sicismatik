@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
@@ -19,6 +20,8 @@ import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.push.Notifications
+import com.sicmatik.app.widget.ScoreContent
+import com.sicmatik.app.widget.ScoreWidget
 import com.sicmatik.app.widget.SicmatikWidget
 import com.sicmatik.app.widget.WidgetContent
 import com.sicmatik.app.widget.WidgetState
@@ -27,6 +30,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.TimeZone
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -63,6 +67,9 @@ class WidgetTest {
     private fun state(forPet: String? = null, undo: String? = null, logs: List<LogEntry> = this.logs, players: List<Player> = this.players) =
         WidgetState.of(crew(players), logs, forPet, undo, now)
 
+    /** The pictures live outside Java's own memory, so it doesn't notice by itself how much they take. */
+    @After fun freePictures() = System.gc()
+
     @Before fun phoneZone() = TimeZone.setDefault(TimeZone.getTimeZone("Europe/Istanbul"))
 
     private val tied = logs + log("10", "a", LogType.Piss, 6)
@@ -88,6 +95,17 @@ class WidgetTest {
         assertEquals("second to last", listOf("b", "c", "f"), next("f"))
     }
 
+    @Test fun `the scoreboard has the top three`() {
+        fun top(state: WidgetState?) = state!!.topThree.map { Triple(it.player.name, it.points, it.rank) }
+        assertEquals(listOf(Triple("Mert", 7, 1), Triple("Ayça", 6, 2), Triple("Jc", 1, 3)), top(state()))
+        assertEquals("level at the top", listOf(1, 1, 3), top(state(logs = tied)).map { it.third })
+        assertEquals("alone", listOf("Ayça"), top(state(players = players.take(1))).map { it.first })
+        assertEquals("two of us", 2, top(state(players = players.take(2))).size)
+        assertEquals("nobody has logged yet", 0, state(logs = emptyList())!!.topThree.size)
+        val fourth = listOf("b", "c", "jc").map { log(it, it, LogType.Shit, 1) } + log("me", "a", LogType.Piss, 1)
+        assertEquals("fourth isn't in it", listOf("Mert", "Işıl", "Jc"), top(state(logs = fourth)).map { it.first })
+    }
+
     /** Stands in for a profile photo, not square on purpose. */
     private val photo = Bitmap.createBitmap(512, 640, Bitmap.Config.ARGB_8888).also {
         val canvas = Canvas(it)
@@ -98,9 +116,9 @@ class WidgetTest {
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun shot(name: String, size: DpSize, state: WidgetState?, night: Boolean = false, photos: Map<String, Bitmap> = emptyMap()) = runBlocking<Unit> {
+    private fun shot(name: String, size: DpSize, state: WidgetState?, night: Boolean = false, photos: Map<String, Bitmap> = emptyMap(), content: @Composable () -> Unit = { WidgetContent(state, photos) }) = runBlocking<Unit> {
         if (night) RuntimeEnvironment.setQualifiers("+night")
-        val views = GlanceRemoteViews().compose(context, size) { WidgetContent(state, photos) }.remoteViews
+        val views = GlanceRemoteViews().compose(context, size) { content() }.remoteViews
         draw(name, views.apply(context, FrameLayout(context)), size)
     }
 
@@ -128,6 +146,27 @@ class WidgetTest {
         shot("strip", strip, state(), photos = withPhoto)
         shot("strip-tie", strip, state(logs = tied))
         shot("strip-undo", strip, state(undo = "1"))
+    }
+    private fun scores(name: String, size: DpSize, state: WidgetState?, night: Boolean = false, photos: Map<String, Bitmap> = withPhoto) =
+        shot("scores-$name", size, state, night) { ScoreContent(state, photos) }
+
+    @Test fun scores() {
+        val many = List(120) { log("m$it", "b", LogType.Piss, 1) } + List(40) { log("n$it", "a", LogType.Shit, 1) } + List(34) { log("o$it", "jc", LogType.Shit, 1) }
+        for ((name, size) in listOf("smallest" to ScoreWidget.Narrow, "48" to DpSize(110.dp, 48.dp), "narrow" to flat, "roomy" to DpSize(170.dp, 84.dp), "broad" to strip, "large" to ScoreWidget.Large)) {
+            scores(name, size, state())
+            scores("$name-many", size, state(logs = many), photos = emptyMap())
+        }
+        scores("tie", flat, state(logs = tied))
+        scores("two", flat, state(players = players.take(2)))
+        scores("alone", flat, state(players = players.take(1)))
+        scores("empty", flat, state(logs = emptyList()))
+        scores("unclaimed", flat, null)
+        val view = LayoutInflater.from(context).inflate(R.layout.widget_scores_preview, FrameLayout(context), false)
+        draw("scores-preview", view, flat)
+    }
+    @Test fun `scores at night`() {
+        scores("night", flat, state(), night = true)
+        scores("night-broad", strip, state(), night = true)
     }
     @Test fun small() {
         shot("small", small, state(), photos = withPhoto)

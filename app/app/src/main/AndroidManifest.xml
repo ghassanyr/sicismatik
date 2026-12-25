@@ -58,6 +58,18 @@
                 android:resource="@xml/widget" />
         </receiver>
 
+        <receiver
+            android:name=".widget.ScoreWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_scores">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_scores" />
+        </receiver>
+
         <!-- SicmatikApp sets WorkManager up itself. -->
         <provider
             android:name="androidx.startup.InitializationProvider"

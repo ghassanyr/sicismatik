@@ -44,7 +44,7 @@ import com.sicmatik.app.ui.theme.palette
 
 /** The part of your own profile that is about this phone, not about you. */
 @Composable
-fun PhoneSettings(prefs: PushPrefs, hasWalks: Boolean, onPrefs: (PushPrefs) -> Unit, onAddWidget: (() -> Unit)?) {
+fun PhoneSettings(prefs: PushPrefs, hasWalks: Boolean, onPrefs: (PushPrefs) -> Unit, onAddWidget: (() -> Unit)?, onAddScores: (() -> Unit)?) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
@@ -81,6 +81,9 @@ fun PhoneSettings(prefs: PushPrefs, hasWalks: Boolean, onPrefs: (PushPrefs) -> U
         }
         if (onAddWidget != null) {
             Pill(onAddWidget, Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_widget), textAlign = TextAlign.Center) }
+        }
+        if (onAddScores != null) {
+            Pill(onAddScores, Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_score_widget), textAlign = TextAlign.Center) }
         }
     }
 }

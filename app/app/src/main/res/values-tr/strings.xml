@@ -113,7 +113,10 @@
     <string name="notifications_off">Bildirimler telefonun ayarlarından kapatılmış.</string>
     <string name="open_settings">Ayarları aç</string>
     <string name="add_widget">Ana ekrana widget ekle</string>
+    <string name="add_score_widget">Küçük puan durumu widget\'ı ekle</string>
     <string name="widget_about">Tahtta kim var gör, uygulamayı açmadan kayıt gir</string>
+    <string name="widget_scores">Puan durumu</string>
+    <string name="widget_scores_about">Bu haftanın ilk üçü, tek bakışta</string>
     <string name="widget_open">Başlamak için dokun</string>
     <string name="widget_empty">Taht boş</string>
     <string name="widget_tied">Berabere</string>

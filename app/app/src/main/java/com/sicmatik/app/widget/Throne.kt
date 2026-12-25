@@ -62,6 +62,15 @@ internal object Throne {
         return bitmap
     }
 
+    /** Without a crown, but in the same frame as [picture] has for one leader, so that faces next to each other line up. */
+    fun seat(context: Context, player: Player, photo: Bitmap?): Bitmap {
+        val ring = 260f
+        val above = ring * 0.27f
+        val border = ring * 0.045f
+        return Bitmap.createBitmap(ring.roundToInt(), (above + ring * 1.03f).roundToInt(), Bitmap.Config.ARGB_8888)
+            .also { Canvas(it).face(context, player, photo, border, above + border, ring - border * 2) }
+    }
+
     private fun Canvas.crown(context: Context, centerX: Float, centerY: Float, size: Float, tilt: Float) {
         val half = (size / 2).roundToInt()
         save()

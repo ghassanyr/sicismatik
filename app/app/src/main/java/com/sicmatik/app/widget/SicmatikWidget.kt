@@ -99,25 +99,30 @@ class SicmatikWidget : GlanceAppWidget() {
 }
 
 /** By player, without the players who have no photo. */
-private suspend fun loadPhotos(state: WidgetState?, load: suspend (Player) -> ImageBitmap?): Map<String, Bitmap> = buildMap {
+internal suspend fun loadPhotos(state: WidgetState?, load: suspend (Player) -> ImageBitmap?): Map<String, Bitmap> = buildMap {
     for (s in state?.standings.orEmpty()) load(s.player)?.let { put(s.player.id, it.asAndroidBitmap()) }
 }
 
 private val Context.repository get() = (applicationContext as SicmatikApp).repository
 
-private fun currentState(r: Repository) = WidgetState.of(
+internal fun currentState(r: Repository) = WidgetState.of(
     r.crew.value, r.logs.value.values, r.widgetFor.value, r.widgetUndo.value, System.currentTimeMillis(),
 )
 
-private fun widgetStates(r: Repository): Flow<WidgetState?> =
+internal fun widgetStates(r: Repository): Flow<WidgetState?> =
     combine(r.crew, r.logs, r.widgetFor, r.widgetUndo) { _, _, _, _ -> currentState(r) }.distinctUntilChanged()
 
-/** Redraws the widget whenever something it shows changes, wherever the change came from. */
+private suspend fun updateWidgets(context: Context) {
+    SicmatikWidget().updateAll(context)
+    ScoreWidget().updateAll(context)
+}
+
+/** Redraws the widgets whenever something they show changes, wherever the change came from. */
 suspend fun keepWidgetFresh(context: Context, repository: Repository) {
     repository.awaitReady()
     widgetStates(repository).conflate().collect {
         try {
-            SicmatikWidget().updateAll(context)
+            updateWidgets(context)
         } catch (e: RuntimeException) {
             if (e is CancellationException) throw e
             Log.w("Sicmatik", "widget not updated", e) // some launchers have no widgets at all
@@ -125,8 +130,8 @@ suspend fun keepWidgetFresh(context: Context, repository: Repository) {
     }
 }
 
-private val Ink = ColorProvider(Color(0xFF43281A), Color(0xFFFCEBD0))
-private val Faint = ColorProvider(Color(0xFF85674F), Color(0xFFBFA184))
+internal val Ink = ColorProvider(Color(0xFF43281A), Color(0xFFFCEBD0))
+internal val Faint = ColorProvider(Color(0xFF85674F), Color(0xFFBFA184))
 private val OnShit = ColorProvider(Color(0xFFFFF4DF), Color(0xFFFFF4DF))
 private val OnPiss = ColorProvider(Color(0xFF43281A), Color(0xFF43281A))
 
@@ -335,7 +340,7 @@ private fun UndoBar(type: LogType, modifier: GlanceModifier) {
     }
 }
 
-private fun openApp(): Action = actionStartActivity<MainActivity>()
+internal fun openApp(): Action = actionStartActivity<MainActivity>()
 
 private val TypeKey = ActionParameters.Key<String>("type")
 
@@ -348,10 +353,10 @@ class AddLog : ActionCallback {
         val player = currentState(repository)?.player ?: return
         val entry = repository.add(LogType.of(parameters[TypeKey] ?: return), player.id)
         repository.widgetUndo.value = entry.id
-        SicmatikWidget().updateAll(context)
+        updateWidgets(context)
         delay(UNDO_MILLIS)
         // A newer log has its own countdown.
-        if (repository.widgetUndo.compareAndSet(entry.id, null)) SicmatikWidget().updateAll(context)
+        if (repository.widgetUndo.compareAndSet(entry.id, null)) updateWidgets(context)
     }
 
     private companion object {
@@ -366,7 +371,7 @@ class Undo : ActionCallback {
         val id = repository.widgetUndo.value
         repository.widgetUndo.value = null
         if (id != null) repository.change(id) { it.copy(deleted = true) }
-        SicmatikWidget().updateAll(context)
+        updateWidgets(context)
     }
 }
 
@@ -377,6 +382,6 @@ class SwitchPlayer : ActionCallback {
         // You, then each pet, then you again.
         val pets = repository.crew.value?.pets.orEmpty()
         repository.setWidgetFor(pets.getOrNull(pets.indexOfFirst { it.id == repository.widgetFor.value } + 1)?.id)
-        SicmatikWidget().updateAll(context)
+        updateWidgets(context)
     }
 }

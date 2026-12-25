@@ -18,6 +18,9 @@ data class WidgetState(
     /** On the throne: everyone level at the top, or nobody while the week is still empty. */
     val leaders get() = standings.filter { it.rank == 1 && it.points > 0 }
 
+    /** Best first. Nobody while the week is still empty. */
+    val topThree get() = if (leaders.isEmpty()) emptyList() else standings.take(3)
+
     /** The next ones, as many as there is room for. You are always one of them. */
     val runnersUp: List<Standing> get() {
         val rest = standings - leaders.toSet()
