@@ -366,9 +366,9 @@ class ScreensTest {
         var agreed = 0
         compose.setContent { SicmatikTheme { ConsentScreen(rememberTask(), false, { agreed++ }, {}) } }
         val boxes = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
-        boxes.assertCountEquals(3)
+        boxes.assertCountEquals(2)
         val go = compose.onNodeWithText("Kabul et ve başla")
-        for (i in 0..2) { boxes[i].assertIsOff(); go.assertIsNotEnabled(); boxes[i].performScrollTo().performClick() }
+        for (i in 0..1) { boxes[i].assertIsOff(); go.assertIsNotEnabled(); boxes[i].performScrollTo().performClick() }
         compose.mainClock.advanceTimeBy(1_000)
         compose.onRoot().captureRoboImage("build/shots/consent-ticked.png")
         boxes[1].performClick(); go.assertIsNotEnabled(); boxes[1].performClick()

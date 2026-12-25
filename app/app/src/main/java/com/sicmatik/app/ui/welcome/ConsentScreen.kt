@@ -50,7 +50,7 @@ import com.sicmatik.app.ui.theme.Motion
 import com.sicmatik.app.ui.theme.palette
 
 /**
- * Three separate yeses, none of them given in advance, before anything about someone is kept.
+ * Two separate yeses, none of them given in advance, before anything about someone is kept.
  * [changed] is for someone who said yes to an earlier version.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -58,7 +58,6 @@ import com.sicmatik.app.ui.theme.palette
 fun ConsentScreen(task: Task, changed: Boolean, onAgree: () -> Unit, onCancel: () -> Unit) {
     var terms by rememberSaveable { mutableStateOf(false) }
     var adult by rememberSaveable { mutableStateOf(false) }
-    var health by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = !task.busy, onBack = onCancel)
     Column(Modifier.fillMaxSize().background(palette.background).safeDrawingPadding().padding(horizontal = 20.dp)) {
         Column(
@@ -80,11 +79,10 @@ fun ConsentScreen(task: Task, changed: Boolean, onAgree: () -> Unit, onCancel: (
             }
             Tick(stringResource(R.string.consent_terms), terms) { terms = it }
             Tick(stringResource(R.string.consent_adult), adult) { adult = it }
-            Tick(stringResource(R.string.consent_health), health) { health = it }
         }
         Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TaskError(task)
-            Pill(onAgree, Modifier.fillMaxWidth(), selected = true, enabled = terms && adult && health && !task.busy) {
+            Pill(onAgree, Modifier.fillMaxWidth(), selected = true, enabled = terms && adult && !task.busy) {
                 Text(stringResource(if (task.busy) R.string.one_moment else R.string.consent_yes))
             }
             Pill(onCancel, Modifier.fillMaxWidth(), enabled = !task.busy) { Text(stringResource(if (changed) R.string.sign_out else R.string.cancel)) }

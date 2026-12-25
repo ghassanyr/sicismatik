@@ -186,12 +186,11 @@
     <string name="push_expelled">Gruptan çıkarıldın</string>
     <string name="push_expelled_text">Çıkaran: %s. Kendi istatistiklerin duruyor.</string>
     <string name="consent_title">Başlamadan önce</string>
-    <string name="consent_text">Üçüne de evet dersen hesabın açılır. Demezsen senin hakkında hiçbir şey saklamayız.</string>
+    <string name="consent_text">İkisine de evet dersen hesabın açılır. Demezsen senin hakkında hiçbir şey saklamayız.</string>
     <string name="consent_changed_title">Koşullar değişti</string>
     <string name="consent_changed">Devam etmek için tekrar onaylaman gerekiyor. O zamana kadar kayıtların telefonunda bekler.</string>
     <string name="consent_terms">Kullanım koşullarını kabul ediyorum.</string>
     <string name="consent_adult">18 yaşında veya daha büyüğüm.</string>
-    <string name="consent_health">Tuvalet kayıtlarımın ve notlarımın Finlandiya\'daki sunucuda saklanmasına ve grubuma gösterilmesine açık rıza veriyorum. Bunlar sağlık verisi sayılabilir.</string>
     <string name="consent_yes">Kabul et ve başla</string>
     <string name="terms">Kullanım koşulları</string>
     <string name="privacy">Gizlilik ve aydınlatma metni</string>

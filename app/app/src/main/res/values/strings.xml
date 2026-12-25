@@ -187,12 +187,11 @@
     <string name="push_expelled">You were removed from the group</string>
     <string name="push_expelled_text">By %s. Your own stats are still yours.</string>
     <string name="consent_title">Before you start</string>
-    <string name="consent_text">Say yes to all three and your account opens. If you don\'t, we keep nothing about you.</string>
+    <string name="consent_text">Say yes to both and your account opens. If you don\'t, we keep nothing about you.</string>
     <string name="consent_changed_title">The terms changed</string>
     <string name="consent_changed">You need to agree again to go on. Until then your logs wait on this phone.</string>
     <string name="consent_terms">I accept the terms of use.</string>
     <string name="consent_adult">I am 18 or older.</string>
-    <string name="consent_health">I give my explicit consent to storing my toilet logs and notes on a server in Finland and showing them to my group. They can count as health data.</string>
     <string name="consent_yes">Agree and start</string>
     <string name="terms">Terms of use</string>
     <string name="privacy">Privacy</string>
