@@ -17,7 +17,7 @@
     <string name="details">Details</string>
     <string name="logged_by">logged by %s</string>
     <string name="waiting">Waiting to be sent</string>
-    <string name="rejected">Not accepted: over 48 hours old or in the future</string>
+    <string name="rejected">Not accepted: too old, in the future, or over the daily limit</string>
     <string name="offline">Offline</string>
     <string name="last_hour">Final hour!</string>
     <string name="empty_title">The throne is empty</string>
@@ -221,6 +221,20 @@
     <string name="is_blocked">You blocked them. You don\'t see their notes, photo and reactions.</string>
     <string name="channel_reports">Reports</string>
     <string name="push_report">New report: %s</string>
+    <string name="repeat_title">Another one after %s?</string>
+    <string name="repeat_pet">%s already logged this. Was there really another one?</string>
+    <string name="repeat_pet_you">You already logged this. Was there really another one?</string>
+    <string name="repeat_mark">#%1$d in %2$d min 🤨</string>
+    <string name="log_it">Log it</string>
+    <string-array name="repeat_shit">
+        <item>Are you sure? Don\'t forget you\'re lying over shit. How LOW is that?</item>
+        <item>Your ass called. It denies everything.</item>
+        <item>You\'d lie to your friends for 3 points? Over shit?</item>
+    </string-array>
+    <string-array name="repeat_piss">
+        <item>Are you sure? You\'re lying over piss. For one point.</item>
+        <item>That\'s not a bladder, that\'s a leaking tap.</item>
+    </string-array>
     <plurals name="days_left">
         <item quantity="one">%d day left</item>
         <item quantity="other">%d days left</item>

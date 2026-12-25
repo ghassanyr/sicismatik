@@ -16,7 +16,7 @@
     <string name="details">Detay</string>
     <string name="logged_by">kaydeden: %s</string>
     <string name="waiting">Gönderilmeyi bekliyor</string>
-    <string name="rejected">Kabul edilmedi: 48 saatten eski veya gelecekte</string>
+    <string name="rejected">Kabul edilmedi: çok eski, gelecekte veya günlük sınırın üstünde</string>
     <string name="offline">Çevrimdışı</string>
     <string name="last_hour">Son saat!</string>
     <string name="empty_title">Tuvalet boş</string>
@@ -220,6 +220,20 @@
     <string name="is_blocked">Engelledin. Notlarını, fotoğrafını ve tepkilerini görmüyorsun.</string>
     <string name="channel_reports">Şikayetler</string>
     <string name="push_report">Yeni şikayet: %s</string>
+    <string name="repeat_title">%s sonra bir tane daha mı?</string>
+    <string name="repeat_pet">Bunu %s zaten kaydetti. Gerçekten bir tane daha mı?</string>
+    <string name="repeat_pet_you">Bunu zaten kaydettin. Gerçekten bir tane daha mı?</string>
+    <string name="repeat_mark">%2$d dakikada %1$d. 🤨</string>
+    <string name="log_it">Kaydet</string>
+    <string-array name="repeat_shit">
+        <item>Emin misin? Bok için yalan söylediğini unutma. Ne kadar ALÇAKÇA.</item>
+        <item>Götün aradı, her şeyi inkâr ediyor.</item>
+        <item>3 puan için arkadaşlarına yalan mı söylüyorsun? Hem de bok için?</item>
+    </string-array>
+    <string-array name="repeat_piss">
+        <item>Emin misin? Çiş için yalan söylüyorsun. Tek puan için.</item>
+        <item>Bu mesane değil, bozuk musluk.</item>
+    </string-array>
     <plurals name="days_left">
         <item quantity="one">%d gün kaldı</item>
         <item quantity="other">%d gün kaldı</item>

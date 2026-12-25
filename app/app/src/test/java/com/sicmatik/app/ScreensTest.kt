@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -40,6 +41,7 @@ import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reaction
+import com.sicmatik.app.domain.Repeats
 import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.Main
 import com.sicmatik.app.ui.TABS
@@ -50,6 +52,7 @@ import com.sicmatik.app.ui.group.GroupSettingsSheet
 import com.sicmatik.app.ui.group.JoinSheet
 import com.sicmatik.app.ui.home.HomeScreen
 import com.sicmatik.app.ui.home.LogSheet
+import com.sicmatik.app.ui.home.Suspicion
 import com.sicmatik.app.ui.profile.AccountSettings
 import com.sicmatik.app.ui.profile.FriendSheet
 import com.sicmatik.app.ui.profile.PhoneSettings
@@ -216,6 +219,46 @@ class ScreensTest {
         val left = state(4, left = setOf("b"))
         Box(Modifier.padding(top = 24.dp)) { LogSheet(left, left.logs.first { it.id == "x1" }, {}, {}, {}, {}) }
     }
+
+    // --- too soon ----------------------------------------------------------------------
+
+    @Test fun repeating() {
+        val added = mutableListOf<LogEntry>()
+        compose.setContent {
+            SicmatikTheme(false) {
+                Main(state, group = {}, home = { padding, _ ->
+                    HomeScreen(
+                        state, { t, p -> LogEntry("new", p.id, "a", t, now).also { added += it } }, {}, {}, {}, {}, padding,
+                        earlier = { t, _ -> if (t == LogType.Shit) Repeats.Earlier(LogEntry("x", "a", "a", t, now - 3 * 60_000), 3) else null },
+                    )
+                })
+            }
+        }
+        fun hold(button: String) = compose.onNodeWithContentDescription(button).performSemanticsAction(SemanticsActions.OnClick)
+        hold("Sıçtım, +3")
+        compose.onNodeWithText("3 dakika sonra bir tane daha mı?").assertExists()
+        compose.onNodeWithText("Vazgeç").performClick()
+        compose.onNodeWithText("Vazgeç").assertDoesNotExist()
+        assertEquals("nothing until you say so", 0, added.size)
+        hold("Sıçtım, +3")
+        compose.onNodeWithText("Kaydet").performClick()
+        assertEquals(listOf(LogType.Shit), added.map { it.type })
+        hold("İşedim, +1")
+        assertEquals("nothing to ask", 2, added.size)
+    }
+
+    private fun suspicion(name: String, player: Player, type: LogType, by: String? = null, dark: Boolean = false) {
+        if (dark) RuntimeEnvironment.setQualifiers("+night")
+        compose.setContent { SicmatikTheme(dark) { Suspicion(player, Repeats.Earlier(LogEntry("x", player.id, "b", type, now), 3), by, {}, {}) } }
+        compose.onNode(isDialog()).captureRoboImage("build/shots/$name.png")
+    }
+    @Test fun suspicionShit() = suspicion("suspicion", everyone[0], LogType.Shit)
+    @Test fun suspicionPet() = suspicion("suspicion-pet", everyone[3], LogType.Shit, by = "Mert", dark = true)
+    @Test @Config(qualifiers = "en-rUS-w360dp-h700dp-xhdpi") fun suspicionEnglish() = suspicion("suspicion-en", everyone[0], LogType.Piss)
+
+    private fun repeated() = state.copy(logs = state.logs + LogEntry("again", "b", "b", LogType.Shit, now - 7 * 60_000, onServer = true))
+    @Test fun homeRepeated() = shot("home-repeated") { Pages(repeated()) }
+    @Test @Config(qualifiers = "en-rUS-w360dp-h1000dp-xhdpi") fun homeRepeatedEnglish() = shot("home-repeated-en", dark = true) { Pages(repeated()) }
 
     @Test fun choosingAPet() {
         var logged = ""

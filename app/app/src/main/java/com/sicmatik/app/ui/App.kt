@@ -230,6 +230,7 @@ private fun Game(app: SicmatikApp, crew: Crew) {
         home = { padding, toGroup ->
             HomeScreen(
                 state,
+                earlier = repository::earlier,
                 onAdd = { type, player -> repository.add(type, player.id) },
                 onUndo = { entry -> repository.change(entry.id) { it.copy(deleted = true) } },
                 onOpenLog = { open = Open.Log(it) },

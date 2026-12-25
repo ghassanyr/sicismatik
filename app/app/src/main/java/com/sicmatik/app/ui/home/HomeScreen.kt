@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -57,6 +58,7 @@ import com.sicmatik.app.R
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
+import com.sicmatik.app.domain.Repeats
 import com.sicmatik.app.domain.Scoring
 import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.components.Avatar
@@ -85,6 +87,8 @@ fun HomeScreen(
     onOpenPlayer: (Player) -> Unit,
     onGroup: () -> Unit,
     contentPadding: PaddingValues,
+    /** What logging this now would repeat. */
+    earlier: (LogType, Player) -> Repeats.Earlier? = { _, _ -> null },
 ) {
     val effects = LocalEffects.current
     val crew = state.crew
@@ -106,7 +110,18 @@ fun HomeScreen(
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val target = crew.pets.find { it.id == chosen } ?: crew.self
     var justLogged by remember { mutableStateOf<LogEntry?>(null) }
+    val marks = remember(crew, state.logs) { Repeats.marks(state.logs, crew.everyone) }
+    var suspect by remember { mutableStateOf<Suspect?>(null) }
     val list = rememberLazyListState()
+
+    fun log(type: LogType, player: Player, from: LayoutCoordinates?) {
+        val entry = onAdd(type, player)
+        justLogged = entry
+        if (from != null) {
+            effects.splat(type, from)
+            effects.fly(entry.id, type, from, player.id)
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -134,12 +149,8 @@ fun HomeScreen(
                                     else -> stringResource(R.string.i_pissed)
                                 },
                                 onLogged = { from ->
-                                    val entry = onAdd(type, target)
-                                    justLogged = entry
-                                    if (from != null) {
-                                        effects.splat(type, from)
-                                        effects.fly(entry.id, type, from, target.id)
-                                    }
+                                    val before = earlier(type, target)
+                                    if (before == null) log(type, target, from) else suspect = Suspect(target, before, from)
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -164,6 +175,7 @@ fun HomeScreen(
                         entry, player,
                         loggedBy = crew.find(entry.byId),
                         reactions = state.reactions[entry.id].orEmpty().map { it.emoji },
+                        mark = marks[entry.id],
                         onClick = { onOpenLog(entry) },
                         modifier = Modifier.animateItem(
                             fadeInSpec = tween(260), placementSpec = Motion.glide(), fadeOutSpec = tween(180),
@@ -184,7 +196,19 @@ fun HomeScreen(
                 .padding(bottom = contentPadding.calculateBottomPadding() + 12.dp, start = 16.dp, end = 16.dp),
         )
     }
+
+    suspect?.let { (player, before, from) ->
+        Suspicion(
+            player, before,
+            loggedBy = crew.find(before.log.byId)?.takeIf { it.id != crew.me }?.name,
+            onLog = { suspect = null; log(before.log.type, player, from) },
+            onCancel = { suspect = null },
+        )
+    }
 }
+
+/** Held, but not logged yet. [from] is the button. */
+private data class Suspect(val player: Player, val before: Repeats.Earlier, val from: LayoutCoordinates?)
 
 @Composable
 private fun TopBar(state: AppState, weekEnd: Long) {

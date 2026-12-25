@@ -28,6 +28,7 @@ import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
+import com.sicmatik.app.domain.Repeats
 import com.sicmatik.app.ui.components.Avatar
 import com.sicmatik.app.ui.components.squishy
 import com.sicmatik.app.ui.theme.CardShape
@@ -82,6 +83,7 @@ fun FeedRow(
     reactions: List<String>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    mark: Repeats.Mark? = null,
 ) {
     Row(
         modifier
@@ -117,6 +119,9 @@ fun FeedRow(
             ).filter { it.isNotEmpty() }.joinToString(" · ")
             if (second.isNotEmpty()) {
                 Text(second, style = MaterialTheme.typography.labelMedium, color = palette.faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (mark != null) {
+                Text(stringResource(R.string.repeat_mark, mark.number, mark.minutes), style = MaterialTheme.typography.labelMedium, color = palette.alert)
             }
             if (entry.rejected) {
                 Text(stringResource(R.string.rejected), style = MaterialTheme.typography.labelMedium, color = palette.alert)

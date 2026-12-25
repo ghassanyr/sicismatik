@@ -6,6 +6,7 @@ import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reaction
+import com.sicmatik.app.domain.Repeats
 import com.sicmatik.app.domain.Syncable
 import java.io.IOException
 import java.math.BigInteger
@@ -206,6 +207,9 @@ class Repository(
     suspend fun firstTime(what: String): Boolean = withContext(disk) {
         (db["did_$what"] == null).also { if (it) db["did_$what"] = "1" }
     }
+
+    /** What logging this now would repeat, so it can be asked first. */
+    fun earlier(type: LogType, player: Player): Repeats.Earlier? = Repeats.before(_logs.value.values, player, type, now())
 
     fun add(type: LogType, playerId: String): LogEntry {
         val entry = LogEntry(
