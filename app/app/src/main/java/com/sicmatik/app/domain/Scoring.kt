@@ -24,7 +24,7 @@ object Scoring {
      * Someone who left the group is only in it if they scored.
      */
     fun standings(everyone: Collection<Player>, logs: Collection<LogEntry>): List<Standing> {
-        val counted = logs.filter { !it.deleted && !it.rejected }.groupBy { it.playerId }
+        val counted = logs.filter { it.counts }.groupBy { it.playerId }
         val players = everyone.filter { !it.hasLeft || it.id in counted }
         val counts = players.associate { p ->
             val mine = counted[p.id].orEmpty()
@@ -58,7 +58,7 @@ object Scoring {
     /** Finished weeks that had at least one log, newest first. */
     fun history(players: Collection<Player>, logs: Collection<LogEntry>, weeks: Weeks, now: Long): List<WeekResult> {
         val current = weeks.startOf(now)
-        return logs.filter { !it.deleted && !it.rejected }
+        return logs.filter { it.counts }
             .groupBy { weeks.startOf(it.at) }
             .filterKeys { it < current }
             .toSortedMap(reverseOrder())

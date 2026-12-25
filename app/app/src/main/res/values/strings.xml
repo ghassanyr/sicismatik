@@ -227,6 +227,9 @@
     <string name="repeat_pet">%s already logged this. Was there really another one?</string>
     <string name="repeat_pet_you">You already logged this. Was there really another one?</string>
     <string name="repeat_mark">#%1$d in %2$d min 🤨</string>
+    <string name="doubt">Bullshit</string>
+    <string name="doubt_hint">If most of your group says so, it gets no points.</string>
+    <string name="doubted">Called bullshit. No points.</string>
     <string name="log_it">Log it</string>
     <string-array name="repeat_shit">
         <item>Are you sure? Don\'t forget you\'re lying over shit. How LOW is that?</item>

@@ -256,7 +256,17 @@ class ScreensTest {
     @Test fun suspicionPet() = suspicion("suspicion-pet", everyone[3], LogType.Shit, by = "Mert", dark = true)
     @Test @Config(qualifiers = "en-rUS-w360dp-h700dp-xhdpi") fun suspicionEnglish() = suspicion("suspicion-en", everyone[0], LogType.Piss)
 
-    private fun repeated() = state.copy(logs = state.logs + LogEntry("again", "b", "b", LogType.Shit, now - 7 * 60_000, onServer = true))
+    private fun repeated() = state.copy(
+        logs = state.logs + LogEntry("again", "b", "b", LogType.Shit, now - 7 * 60_000, onServer = true, doubted = true),
+        reactions = mapOf("again" to listOf(Reaction("r1", "again", "a", "🤥"), Reaction("r2", "again", "c", "🤥"))),
+    )
+    @Test fun doubted() = shot("log-sheet-doubted") { Box(Modifier.padding(top = 24.dp)) { LogSheet(repeated(), repeated().logs.last(), {}, {}, {}, {}) } }
+    @Test @Config(qualifiers = "en-rUS-w360dp-h700dp-xhdpi") fun doubting() {
+        var given: String? = null
+        shot("log-sheet-friend-en") { Box(Modifier.padding(top = 24.dp)) { LogSheet(state, state.logs.first { it.id == "x1" }, {}, { given = it }, {}, {}) } }
+        compose.onNodeWithText("🤥 Bullshit").performClick()
+        assertEquals("🤥", given)
+    }
     @Test fun homeRepeated() = shot("home-repeated") { Pages(repeated()) }
     @Test @Config(qualifiers = "en-rUS-w360dp-h1000dp-xhdpi") fun homeRepeatedEnglish() = shot("home-repeated-en", dark = true) { Pages(repeated()) }
 

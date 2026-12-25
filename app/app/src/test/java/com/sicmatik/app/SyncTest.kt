@@ -7,10 +7,12 @@ import com.sicmatik.app.data.LocalDb
 import com.sicmatik.app.data.Poke
 import com.sicmatik.app.data.PushPrefs
 import com.sicmatik.app.data.Repository
+import com.sicmatik.app.domain.Crew
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.profile.ReportReason
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,7 +23,6 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -386,6 +387,49 @@ class SyncTest {
             it.savePlayers(listOf(Player("p", "Jc", isPet = true, color = 1, photo = "", position = 1, group = "g", leftAt = 5, walks = true)))
             assertEquals(5L, it.players().single().leftAt)
         }
+    }
+
+    @Test fun `updating from version 2 keeps what wasn't sent yet`() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        context.openOrCreateDatabase("two.db", 0, null).use { old ->
+            old.execSQL("CREATE TABLE logs (id TEXT PRIMARY KEY, player TEXT NOT NULL, by TEXT NOT NULL, type TEXT NOT NULL, at INTEGER NOT NULL, deleted INTEGER NOT NULL, rating INTEGER NOT NULL, size TEXT NOT NULL, duration INTEGER NOT NULL, note TEXT NOT NULL, rev INTEGER NOT NULL, on_server INTEGER NOT NULL, updated TEXT NOT NULL, rejected INTEGER NOT NULL)")
+            old.execSQL("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+            old.execSQL("INSERT INTO logs VALUES ('x', 'p', 'p', 'shit', 5, 0, 4, '', 0, 'mine', 1, 0, '', 0)")
+            old.execSQL("INSERT INTO kv VALUES ('me', 'p')")
+            old.version = 2
+        }
+        LocalDb(context, "two.db").use {
+            val log = it.logs().single()
+            assertEquals(listOf("x", "mine", 1, false), listOf(log.id, log.note, log.rev, log.doubted))
+            assertEquals("p", it["me"])
+            it.saveLogs(listOf(log.copy(doubted = true)))
+            assertTrue(it.logs().single().doubted)
+        }
+    }
+
+    @Test fun `what nobody believes gets no points, on every phone`() = check {
+        val (a, b) = friends()
+        val c = alone("Işıl").join(a)
+        a.goLive(); a.repo.live.first { it }
+        val entry = a.repo.add(LogType.Shit, a.me)
+        a.repo.logs.first { it.getValue(entry.id).onServer }
+        for (friend in listOf(b, c)) {
+            friend.repo.sync()
+            assertTrue(friend.crew.canDoubt(friend.repo.logs.value.getValue(entry.id), System.currentTimeMillis()))
+            assertFalse(a.repo.logs.value.getValue(entry.id).doubted)
+            friend.repo.react(entry.id, Crew.DOUBT)
+            friend.repo.reactions.first { r -> r.values.any { it.playerId == friend.me && it.onServer } }
+        }
+        a.repo.logs.first { it.getValue(entry.id).doubted }
+        a.repo.change(entry.id) { it.copy(note = "Yemin ederim") }
+        a.repo.logs.first { it.getValue(entry.id).rev == 0 }
+        assertTrue("a note doesn't change that", a.repo.logs.value.getValue(entry.id).doubted)
+        c.repo.sync()
+        assertFalse(c.repo.logs.value.getValue(entry.id).counts)
+        assertTrue("after a restart too", a.reopened().logs.value.getValue(entry.id).doubted)
+
+        c.repo.react(entry.id, null)
+        a.repo.logs.first { it.getValue(entry.id).counts }
     }
 
     // --- strangers -----------------------------------------------------------------

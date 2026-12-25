@@ -33,10 +33,19 @@ data class Crew(
 
     fun find(id: String?) = everyone.find { it.id == id }
 
+    /** Whether you can call bullshit on it. Pointless when nobody else could agree, and settled after two days. */
+    fun canDoubt(log: LogEntry, now: Long) =
+        log.byId != me && !log.rejected && now - log.at < DOUBT_WITHIN && people.count { it.id != log.byId } >= LEAST_DOUBTS
+
     /** Everything you logged, whichever group you were in. */
     fun mine(logs: Collection<LogEntry>) = logs.filter { it.playerId in seats }
 
     companion object {
+        /** The reaction that calls bullshit. This and the two below are the same as in the server's doubts.js. */
+        const val DOUBT = "🤥"
+        private const val LEAST_DOUBTS = 2
+        private const val DOUBT_WITHIN = 48 * 3_600_000L
+
         fun of(group: Group?, me: String?, players: List<Player>, blocked: Set<String> = emptySet()): Crew? =
             if (group == null || me == null || players.none { it.id == me && it.group == group.id }) null
             else Crew(group, me, players.sortedBy { it.position }, blocked)

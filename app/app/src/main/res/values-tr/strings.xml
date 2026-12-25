@@ -226,6 +226,9 @@
     <string name="repeat_pet">Bunu %s zaten kaydetti. Gerçekten bir tane daha mı?</string>
     <string name="repeat_pet_you">Bunu zaten kaydettin. Gerçekten bir tane daha mı?</string>
     <string name="repeat_mark">%2$d dakikada %1$d. 🤨</string>
+    <string name="doubt">Yalan</string>
+    <string name="doubt_hint">Grubun çoğu böyle derse puan almaz.</string>
+    <string name="doubted">Kimse yemedi. Puan yok.</string>
     <string name="log_it">Kaydet</string>
     <string-array name="repeat_shit">
         <item>Emin misin? Bok için yalan söylediğini unutma. Ne kadar ALÇAKÇA.</item>

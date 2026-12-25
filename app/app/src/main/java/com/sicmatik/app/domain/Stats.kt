@@ -31,7 +31,7 @@ object Stats {
 
     /** [logs] are all of one player's. */
     fun of(logs: Collection<LogEntry>, now: Long, zone: ZoneId): PlayerStats {
-        val mine = logs.filter { !it.deleted && !it.rejected }
+        val mine = logs.filter { it.counts }
         fun time(entry: LogEntry) = Instant.ofEpochMilli(entry.at).atZone(zone)
         val (shits, pisses) = mine.partition { it.type == LogType.Shit }
         val shitDays = shits.groupingBy { time(it).toLocalDate() }.eachCount()

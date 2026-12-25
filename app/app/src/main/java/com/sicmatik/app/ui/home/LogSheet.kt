@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sicmatik.app.R
+import com.sicmatik.app.domain.Crew
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
@@ -110,7 +111,25 @@ fun LogSheet(
             Image(painterResource(if (entry.type == LogType.Shit) R.drawable.ic_poop else R.drawable.ic_drop), null, Modifier.size(44.dp))
         }
 
-        ReactionRow(state, state.reactions[entry.id].orEmpty(), onReact = { haptics.tick(); onReact(it) })
+        val reactions = state.reactions[entry.id].orEmpty()
+        ReactionRow(state, reactions, onReact = { haptics.tick(); onReact(it) })
+        // From the state, because it can change while this is open.
+        val doubted = state.logs.find { it.id == entry.id }?.doubted ?: entry.doubted
+        val canDoubt = state.crew.canDoubt(entry, state.now)
+        if (canDoubt || doubted) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canDoubt) {
+                    val on = reactions.any { it.playerId == state.me && it.emoji == Crew.DOUBT }
+                    Pill({ haptics.tick(); onReact(Crew.DOUBT.takeIf { !on }) }, Modifier.fillMaxWidth(), selected = on) {
+                        Text("${Crew.DOUBT} ${stringResource(R.string.doubt)}")
+                    }
+                }
+                Text(
+                    stringResource(if (doubted) R.string.doubted else R.string.doubt_hint),
+                    style = MaterialTheme.typography.bodyMedium, color = if (doubted) palette.alert else palette.faint,
+                )
+            }
+        }
 
         if (!editable) {
             details(entry).takeIf { it.isNotEmpty() }?.let {

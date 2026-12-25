@@ -91,7 +91,11 @@ data class LogEntry(
     override val updated: String = "",
     /** The server refused it, for example because it was more than 48 hours old. */
     val rejected: Boolean = false,
+    /** Most of the group called bullshit. Only the server decides that. */
+    val doubted: Boolean = false,
 ) : Syncable {
+    /** Worth points. */
+    val counts get() = !deleted && !rejected && !doubted
     val hasDetails get() = rating > 0 || size != null || durationSeconds > 0 || note.isNotEmpty()
 }
 

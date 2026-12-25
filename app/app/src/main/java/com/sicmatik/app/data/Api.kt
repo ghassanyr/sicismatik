@@ -371,6 +371,7 @@ private fun logEntry(json: JSONObject) = LogEntry(
     size = LogSize.of(json.optString("size")),
     durationSeconds = json.optInt("duration"),
     note = json.optString("note"),
+    doubted = json.optBoolean("doubted"),
     onServer = true,
     updated = json.optString("updated"),
 )

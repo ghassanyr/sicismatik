@@ -40,8 +40,8 @@ class ScoringTest {
         assertFalse(Scoring.standings(players, emptyList()).any { it.shitCrown || it.pissCrown })
     }
 
-    @Test fun `deleted and refused logs do not count`() {
-        val s = Scoring.standings(players, listOf(log(a, Shit).copy(deleted = true), log(a, Piss).copy(rejected = true)))
+    @Test fun `deleted, refused and doubted logs do not count`() {
+        val s = Scoring.standings(players, listOf(log(a, Shit).copy(deleted = true), log(a, Piss).copy(rejected = true), log(a, Shit).copy(doubted = true)))
         assertEquals(0, s.first().points)
     }
 
@@ -89,6 +89,21 @@ class ScoringTest {
         assertEquals(listOf("a", "old"), crew.mine(listOf(log(me, Shit), log(before, Shit), log(friend, Shit), log(pet, Shit))).map { it.playerId })
         assertEquals("not known until your seat is", null, crew(before, friend))
         assertEquals("an unknown time zone is no reason to crash", "Europe/Istanbul", crew.group.copy(timezone = "Mars/Base").zone.id)
+    }
+
+    @Test fun `you can doubt what others logged, for two days, if someone could agree`() {
+        val now = Instant.parse("2026-06-10T12:00:00Z").toEpochMilli()
+        val c = Player("c", "C", false, 0, "", 3)
+        fun crew(vararg players: Player) = Crew.of(Group("g", "", "Europe/Istanbul", ""), "a", players.map { it.copy(group = "g") })!!
+        val three = crew(a, b, c, jc)
+        assertTrue(three.canDoubt(log(b, Shit), now))
+        assertFalse("your own", three.canDoubt(log(a, Shit), now))
+        assertFalse("yours for a pet", three.canDoubt(log(jc, Shit).copy(byId = "a"), now))
+        assertTrue("a friend's for a pet", three.canDoubt(log(jc, Shit).copy(byId = "b"), now))
+        assertTrue(three.canDoubt(log(b, Shit, "2026-06-08T12:01:00Z"), now))
+        assertFalse("settled", three.canDoubt(log(b, Shit, "2026-06-08T12:00:00Z"), now))
+        assertFalse("just the two of you", crew(a, b, jc).canDoubt(log(b, Shit), now))
+        assertFalse("the third one left", crew(a, b, c.copy(leftAt = 1)).canDoubt(log(b, Shit), now))
     }
 
     @Test fun `someone you blocked has no face, but keeps their points`() {

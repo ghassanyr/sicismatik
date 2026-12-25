@@ -5,6 +5,7 @@ An Android app where friends log their bathroom visits and compete for the weekl
 - A shit is worth **3 points**, a piss **1**. The week starts on Monday, on the group's own clock.
 - Each week has a winner, plus a crown for the most of each kind.
 - Groups are private and joined by invite: up to 8 members, people and pets together. Everyone can log for the pets.
+- Against made-up logs: the app asks before logging the same thing twice within 5 minutes, and marks it if you do. Friends can call bullshit on a log, and it gets no points when most of them agree. There is also a daily limit: 10 shits, and 20 pisses (50 for pets).
 - Works offline. Logs are saved on the phone and sent later.
 - Live updates, reactions, pokes, notifications and reminders.
 - Two home screen widgets: one for logging, and a small scoreboard.
@@ -29,7 +30,7 @@ The phone keeps its own SQLite copy of everything it shows, and syncs with the s
 
 A **player** is a seat in a group. An account has one seat at a time. Whoever leaves a group gets a new seat somewhere else, and the old group keeps its results. The server decides from the sign-in which group someone may see.
 
-The point values are in both `domain/Model.kt` and `server/pb_hooks/lib/push.js`, and have to match.
+The point values are in both `domain/Model.kt` and `server/pb_hooks/lib/push.js`, and have to match. So do the 5 minutes in `domain/Repeats.kt` and `push.js`, and the rules for doubting a log in `domain/Crew.kt` and `server/pb_hooks/lib/doubts.js`.
 
 ## Building the app
 

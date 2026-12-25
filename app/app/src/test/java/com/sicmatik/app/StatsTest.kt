@@ -50,9 +50,10 @@ class StatsTest {
         assertTrue(Achievement.NightShift in s.achievements)
     }
 
-    @Test fun `deleted and refused logs are left out`() {
+    @Test fun `deleted, refused and doubted logs are left out`() {
         val s = stats(
             shit("2026-12-10T10:00").copy(deleted = true),
+            shit("2026-12-10T10:00").copy(doubted = true),
             shit("2026-12-10T10:00").copy(rejected = true), shit("2026-12-10T10:00").copy(size = LogSize.Legendary, durationSeconds = 1800),
         )
         assertEquals(1, s.shits)

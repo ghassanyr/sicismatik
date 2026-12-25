@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sicmatik.app.R
@@ -123,6 +124,9 @@ fun FeedRow(
             if (mark != null) {
                 Text(stringResource(R.string.repeat_mark, mark.number, mark.minutes), style = MaterialTheme.typography.labelMedium, color = palette.alert)
             }
+            if (entry.doubted) {
+                Text(stringResource(R.string.doubted), style = MaterialTheme.typography.labelMedium, color = palette.alert)
+            }
             if (entry.rejected) {
                 Text(stringResource(R.string.rejected), style = MaterialTheme.typography.labelMedium, color = palette.alert)
             }
@@ -136,7 +140,10 @@ fun FeedRow(
                 if (entry.rev > 0) {
                     Icon(painterResource(R.drawable.ic_clock), stringResource(R.string.waiting), Modifier.size(13.dp), tint = palette.faint)
                 }
-                Text("+${entry.type.points}", style = MaterialTheme.typography.labelMedium, color = palette.faint)
+                Text(
+                    "+${entry.type.points}", style = MaterialTheme.typography.labelMedium, color = palette.faint,
+                    textDecoration = if (entry.doubted) TextDecoration.LineThrough else null,
+                )
             }
         }
     }
