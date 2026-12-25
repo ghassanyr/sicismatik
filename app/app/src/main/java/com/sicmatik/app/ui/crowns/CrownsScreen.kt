@@ -3,7 +3,9 @@ package com.sicmatik.app.ui.crowns
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -38,11 +41,11 @@ import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Scoring
 import com.sicmatik.app.domain.Standing
 import com.sicmatik.app.domain.WeekResult
-import com.sicmatik.app.domain.Weeks
 import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.components.Avatar
 import com.sicmatik.app.ui.components.Card
 import com.sicmatik.app.ui.components.RollingNumber
+import com.sicmatik.app.ui.components.colorOf
 import com.sicmatik.app.ui.theme.Motion
 import com.sicmatik.app.ui.theme.palette
 import java.time.LocalDate
@@ -50,9 +53,10 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun CrownsScreen(state: AppState, contentPadding: PaddingValues) {
-    val week = Weeks.startOf(state.now)
-    val standings = remember(state.players, state.logs, week) { Scoring.week(state.players, state.logs, week) }
-    val history = remember(state.players, state.logs, week) { Scoring.history(state.players, state.logs, state.now) }
+    val crew = state.crew
+    val week = crew.weeks.startOf(state.now)
+    val standings = remember(crew, state.logs, week) { Scoring.week(crew.everyone, state.logs, crew.weeks, week) }
+    val history = remember(crew, state.logs, week) { Scoring.history(crew.everyone, state.logs, crew.weeks, state.now) }
     val titles = remember(history) { history.flatMap { it.winners }.groupingBy { it.player.id }.eachCount() }
 
     LazyColumn(
@@ -74,10 +78,14 @@ fun CrownsScreen(state: AppState, contentPadding: PaddingValues) {
             }
         } else {
             item {
-                Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                        for (p in state.players.filter { !it.isFree }) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Card(Modifier.fillMaxWidth(), PaddingValues(vertical = 18.dp)) {
+                    // Spread out when they fit, scrolling when they don't.
+                    BoxWithConstraints { Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth).padding(horizontal = 9.dp), horizontalArrangement = Arrangement.SpaceAround) {
+                        for (p in crew.everyone.filter { !it.hasLeft || it.id in titles }) {
+                            Column(
+                                Modifier.padding(horizontal = 9.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 Avatar(p, 48.dp)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Image(painterResource(R.drawable.ic_crown), stringResource(R.string.weeks_won), Modifier.size(20.dp))
@@ -85,7 +93,7 @@ fun CrownsScreen(state: AppState, contentPadding: PaddingValues) {
                                 }
                             }
                         }
-                    }
+                    } }
                 }
             }
         }
@@ -121,7 +129,7 @@ private fun CrownCard(type: LogType, standings: List<Standing>) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Avatar(s.player, 36.dp)
                         val length by animateFloatAsState(s.count().toFloat() / best, Motion.bouncy(), label = "race")
-                        val color = Color(s.player.color)
+                        val color = colorOf(s.player)
                         val track = palette.line
                         Box(
                             Modifier.weight(1f).height(20.dp).drawBehind {

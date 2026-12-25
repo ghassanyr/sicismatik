@@ -9,12 +9,15 @@ import com.sicmatik.app.data.Api
 import com.sicmatik.app.data.LocalDb
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.data.SyncWorker
+import com.sicmatik.app.data.Google
+import com.sicmatik.app.data.GoogleSignIn
 import com.sicmatik.app.push.Notifications
 import com.sicmatik.app.ui.components.PhotoStore
 import com.sicmatik.app.widget.keepWidgetFresh
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 open class SicmatikApp : Application(), Configuration.Provider {
@@ -26,10 +29,16 @@ open class SicmatikApp : Application(), Configuration.Provider {
             loadToken = { settings.getString("token", null) },
             saveToken = { settings.edit().putString("token", it).apply() },
         )
-        Repository(LocalDb(this), api, scope, scheduleSync = { SyncWorker.schedule(this) })
+        Repository(LocalDb(this), api, scope, scheduleSync = { SyncWorker.schedule(this) }, onWipe = { photos.clear() })
     }
 
     val photos by lazy { PhotoStore(this, repository) }
+
+    /** From an invite link, until it is used or put aside. */
+    val invite = MutableStateFlow<String?>(null)
+
+    /** Tests sign in without Google. */
+    open val google: Google by lazy { GoogleSignIn(BuildConfig.GOOGLE_CLIENT_ID) }
 
     // WorkManager starts when it is first needed instead of slowing down every launch.
     override val workManagerConfiguration = Configuration.Builder().build()
@@ -37,8 +46,7 @@ open class SicmatikApp : Application(), Configuration.Provider {
     /** Tests point this at a throwaway server. */
     protected open fun createApi(loadToken: () -> String?, saveToken: (String?) -> Unit) = Api(
         server = BuildConfig.SERVER,
-        groupKey = BuildConfig.GROUP_KEY,
-        client = Api.client(resources.openRawResource(R.raw.sicmatik_cert)),
+        client = Api.client(),
         loadToken = loadToken,
         saveToken = saveToken,
     )

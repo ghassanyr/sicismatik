@@ -22,12 +22,14 @@ if [[ $# -gt 0 ]]; then
   exit
 fi
 
-# Drawing takes the most memory, so those take turns while the rest runs next to them.
-others=($(cd src/test/java/com/sicmatik/app && ls *Test.kt | sed 's/\.kt$//' | grep -vE '^(Screens|Widget|Reminders)Test$'))
+# Three at a time. More in one process, or the two that draw next to each other, would need too much memory.
+others=($(cd src/test/java/com/sicmatik/app && ls *Test.kt | sed 's/\.kt$//' | grep -vE '^(Screens|Widget|Reminders|Sync)Test$'))
 drawing() { local ok=0; run ScreensTest || ok=1; run WidgetTest RemindersTest || ok=1; return $ok; }
 drawing > build/drawing.log 2>&1 & drawing=$!
+run SyncTest > build/sync.log 2>&1 & sync=$!
 status=0
 run "${others[@]}" || status=1
 wait $drawing || status=1
-cat build/drawing.log
+wait $sync || status=1
+cat build/drawing.log build/sync.log
 exit $status

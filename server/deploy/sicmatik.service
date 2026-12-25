@@ -1,19 +1,22 @@
+# Filled in by install.sh.
 [Unit]
-Description=Sicmatik (PocketBase)
+Description=@NAME@ (PocketBase)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 User=sicmatik
 Group=sicmatik
-ExecStart=/opt/sicmatik/pocketbase serve --http=127.0.0.1:8090 --dir=/var/lib/sicmatik --hooksDir=/opt/sicmatik/pb_hooks --migrationsDir=/opt/sicmatik/pb_migrations --automigrate=false --hooksWatch=false --hooksPool=4
+ExecStart=/opt/@NAME@/pocketbase serve --http=127.0.0.1:@PORT@ --dir=/var/lib/@NAME@ --hooksDir=/opt/@NAME@/pb_hooks --migrationsDir=/opt/@NAME@/pb_migrations --automigrate=false --hooksWatch=false --hooksPool=4
 Restart=always
 RestartSec=5
-StateDirectory=sicmatik
+StateDirectory=@NAME@
 StateDirectoryMode=0700
 
 # Firebase credentials for push, see install-push.sh.
 Environment=PUSH_DIR=/etc/sicmatik/push
+# GOOGLE_CLIENT_ID
+EnvironmentFile=/etc/sicmatik/env
 
 # Stay small and out of the way of everything else on this machine.
 Environment=GOMEMLIMIT=180MiB

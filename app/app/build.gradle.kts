@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 
 plugins {
@@ -10,9 +11,16 @@ val keystore = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
 
-// groupKey=... : the shared key the app signs in with. See /etc/sicmatik/group-key on the server.
-val secrets = Properties().apply {
-    rootProject.file("secrets.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+/**
+ * The "web" client ID that Google sign-ins are for, the same as in /etc/sicmatik/env on the server. Not a secret.
+ * It is in google-services.json once Google is switched on in the Firebase console, under Authentication.
+ */
+fun googleClientId(): String {
+    // Read this way, Gradle notices when the file changes. With plain file access it goes on with what it had.
+    val text = providers.fileContents(layout.projectDirectory.file("google-services.json")).asText.orNull ?: return ""
+    val clients = (JsonSlurper().parseText(text) as Map<*, *>)["client"] as List<*>
+    return clients.asSequence().flatMap { (it as Map<*, *>)["oauth_client"] as? List<*> ?: emptyList<Any>() }
+        .map { it as Map<*, *> }.firstOrNull { it["client_type"] == 3 }?.get("client_id") as String? ?: ""
 }
 
 android {
@@ -25,10 +33,12 @@ android {
         applicationId = "com.sicismatik.app" // as registered in Firebase
         minSdk = 28
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6"
-        buildConfigField("String", "SERVER", "\"https://77.42.73.172:8443\"")
-        buildConfigField("String", "GROUP_KEY", "\"${secrets.getProperty("groupKey", "")}\"")
+        versionCode = 9
+        versionName = "1.1.0"
+        val domain = "sicismatik.route07.com"
+        buildConfigField("String", "SERVER", "\"https://$domain\"")
+        buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${googleClientId()}\"")
+        manifestPlaceholders["domain"] = domain
     }
 
     androidResources {
@@ -96,6 +106,9 @@ dependencies {
     implementation(libs.glance.appwidget)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play)
+    implementation(libs.googleid)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

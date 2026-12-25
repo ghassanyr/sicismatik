@@ -29,8 +29,9 @@ data class PlayerStats(
 object Stats {
     const val DAYS = 14
 
-    fun of(playerId: String, logs: Collection<LogEntry>, now: Long, zone: ZoneId): PlayerStats {
-        val mine = logs.filter { it.playerId == playerId && !it.deleted && !it.rejected }
+    /** [logs] are all of one player's. */
+    fun of(logs: Collection<LogEntry>, now: Long, zone: ZoneId): PlayerStats {
+        val mine = logs.filter { it.counts }
         fun time(entry: LogEntry) = Instant.ofEpochMilli(entry.at).atZone(zone)
         val (shits, pisses) = mine.partition { it.type == LogType.Shit }
         val shitDays = shits.groupingBy { time(it).toLocalDate() }.eachCount()

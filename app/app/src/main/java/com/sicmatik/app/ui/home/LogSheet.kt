@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,8 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -46,29 +43,31 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sicmatik.app.R
+import com.sicmatik.app.domain.Crew
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
-import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reaction
 import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.components.Avatar
 import com.sicmatik.app.ui.components.Pill
+import com.sicmatik.app.ui.components.TextArea
 import com.sicmatik.app.ui.components.rememberHaptics
 import com.sicmatik.app.ui.components.squishy
-import com.sicmatik.app.ui.theme.CardShape
+import com.sicmatik.app.ui.profile.ReportButton
 import com.sicmatik.app.ui.theme.Motion
 import com.sicmatik.app.ui.theme.palette
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 
+/** The server takes only these, see rules.js. */
 private val Reactions = listOf("👏", "😂", "🔥", "🤢", "👑", "💀")
 private val Minutes = listOf(1, 3, 5, 10, 20, 30, 45)
 private const val NOTE_LIMIT = 140
 private const val OLDEST = 48 * 3_600_000L
 
-/** Everything about one log. You can change your own and the dog's, and react to the rest. */
+/** Everything about one log. You can change your own and a pet's, and react to the rest. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LogSheet(
@@ -76,10 +75,13 @@ fun LogSheet(
     entry: LogEntry,
     onChange: (LogEntry) -> Unit,
     onReact: (String?) -> Unit,
+    onReport: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val player = state.players.find { it.id == entry.playerId } ?: return
-    val editable = player.id == state.me || player.isDog
+    val player = state.crew.find(entry.playerId) ?: return
+    val editable = player.id == state.me || (player.isPet && !player.hasLeft)
+    // Someone else wrote something here. For a pet that can be anyone in the group.
+    val reportable = remember(entry.id) { entry.note.isNotEmpty() && entry.byId != state.me }
     val haptics = rememberHaptics()
     var editingTime by remember { mutableStateOf(false) }
     val zone = ZoneId.systemDefault()
@@ -99,8 +101,8 @@ fun LogSheet(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Avatar(player, 60.dp)
             Column(Modifier.weight(1f)) {
-                Text(didIt(player.name, entry.type), style = MaterialTheme.typography.headlineMedium, color = palette.text)
-                val by = state.players.find { it.id == entry.byId }?.takeIf { it.id != player.id }
+                Text(didIt(player.name.ifBlank { stringResource(R.string.nameless) }, entry.type), style = MaterialTheme.typography.headlineMedium, color = palette.text)
+                val by = state.crew.find(entry.byId)?.takeIf { it.id != player.id }
                 Text(
                     listOfNotNull(dayName(day, today), clock(entry.at), by?.let { stringResource(R.string.logged_by, it.name) }).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = palette.faint,
@@ -109,12 +111,31 @@ fun LogSheet(
             Image(painterResource(if (entry.type == LogType.Shit) R.drawable.ic_poop else R.drawable.ic_drop), null, Modifier.size(44.dp))
         }
 
-        ReactionRow(state, state.reactions[entry.id].orEmpty(), onReact = { haptics.tick(); onReact(it) })
+        val reactions = state.reactions[entry.id].orEmpty()
+        ReactionRow(state, reactions, onReact = { haptics.tick(); onReact(it) })
+        // From the state, because it can change while this is open.
+        val doubted = state.logs.find { it.id == entry.id }?.doubted ?: entry.doubted
+        val canDoubt = state.crew.canDoubt(entry, state.now)
+        if (canDoubt || doubted) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canDoubt) {
+                    val on = reactions.any { it.playerId == state.me && it.emoji == Crew.DOUBT }
+                    Pill({ haptics.tick(); onReact(Crew.DOUBT.takeIf { !on }) }, Modifier.fillMaxWidth(), selected = on) {
+                        Text("${Crew.DOUBT} ${stringResource(R.string.doubt)}")
+                    }
+                }
+                Text(
+                    stringResource(if (doubted) R.string.doubted else R.string.doubt_hint),
+                    style = MaterialTheme.typography.bodyMedium, color = if (doubted) palette.alert else palette.faint,
+                )
+            }
+        }
 
         if (!editable) {
             details(entry).takeIf { it.isNotEmpty() }?.let {
                 Text(it, style = MaterialTheme.typography.bodyLarge, color = palette.text)
             }
+            if (reportable) ReportButton(onReport)
             return@Column
         }
 
@@ -158,17 +179,7 @@ fun LogSheet(
             }
         }
         Section(stringResource(R.string.note)) {
-            BasicTextField(
-                value = entry.note,
-                onValueChange = { onChange(entry.copy(note = it.take(NOTE_LIMIT))) },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.text),
-                cursorBrush = SolidColor(palette.text),
-                modifier = Modifier.fillMaxWidth().clip(CardShape).background(palette.card).padding(18.dp),
-                decorationBox = { field ->
-                    if (entry.note.isEmpty()) Text(stringResource(R.string.note_hint), style = MaterialTheme.typography.bodyLarge, color = palette.faint)
-                    field()
-                },
-            )
+            TextArea(entry.note, stringResource(R.string.note_hint)) { onChange(entry.copy(note = it.take(NOTE_LIMIT))) }
         }
         Column {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,6 +194,7 @@ fun LogSheet(
             }
             AnimatedVisibility(editingTime) { TimeEditor(state.now, entry.at) { onChange(entry.copy(at = it)) } }
         }
+        if (reportable) ReportButton(onReport)
     }
 }
 
@@ -213,7 +225,7 @@ private fun ReactionRow(state: AppState, given: List<Reaction>, onReact: (String
                 ) { Text(emoji, style = MaterialTheme.typography.titleLarge) }
             }
         }
-        val others = given.mapNotNull { r -> state.players.find { it.id == r.playerId }?.let { "${r.emoji} ${it.name}" } }
+        val others = given.mapNotNull { r -> state.crew.find(r.playerId)?.let { "${r.emoji} ${it.name}" } }
         if (others.isNotEmpty()) {
             Text(others.joinToString("   "), style = MaterialTheme.typography.bodyMedium, color = palette.faint)
         }

@@ -59,9 +59,12 @@ import java.time.format.TextStyle
 @Composable
 fun StatsScreen(state: AppState, contentPadding: PaddingValues) {
     var chosen by rememberSaveable { mutableStateOf(state.me) }
-    val player = state.players.find { it.id == chosen } ?: state.players.firstOrNull() ?: return
+    val player = state.crew.members.find { it.id == chosen } ?: state.crew.self
     val minute = state.now / 60_000
-    val stats = remember(player.id, state.logs, minute) { Stats.of(player.id, state.logs, state.now, ZoneId.systemDefault()) }
+    val stats = remember(player.id, state.logs, state.mine, minute) {
+        val logs = if (player.id == state.me) state.mine else state.logs.filter { it.playerId == player.id }
+        Stats.of(logs, state.now, ZoneId.systemDefault())
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding).padding(vertical = 8.dp),
@@ -72,10 +75,10 @@ fun StatsScreen(state: AppState, contentPadding: PaddingValues) {
             modifier = Modifier.padding(horizontal = 22.dp).semantics { heading() },
         )
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (p in state.players.filter { !it.isFree }) {
+            for (p in state.crew.members) {
                 Pill({ chosen = p.id }, selected = p.id == player.id) {
                     Avatar(p, 30.dp)
-                    Text(p.name)
+                    Text(p.name.ifBlank { stringResource(R.string.nameless) })
                 }
             }
         }

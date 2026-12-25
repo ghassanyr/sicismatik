@@ -1,38 +1,38 @@
 // Decides who gets reminded of what. Plain functions without a database, so every case can be tested.
-// Times are in seconds, days and hours are Istanbul's.
+// Times are in seconds. Days and hours are the group's own: `offset` says how far its clock is ahead of
+// UTC at a given moment.
 
 const MINUTE = 60
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
-const ISTANBUL = 3 * HOUR
 
 const DAY_STARTS = 9 * 60 // minutes after midnight, never a reminder before this
 const DAY_ENDS = 23 * 60 // or after this
 const FINAL_HOURS = 20 * 60
 const LAST_CALL = 21 * 60
 
-const dayOf = (at) => Math.floor((at + ISTANBUL) / DAY)
-const minuteOf = (at) => Math.floor(((at + ISTANBUL) % DAY) / MINUTE)
-const isSunday = (at) => (dayOf(at) + 4) % 7 === 0
-const isDaytime = (at) => minuteOf(at) >= DAY_STARTS && minuteOf(at) < DAY_ENDS
+const dayOf = (at, offset) => Math.floor((at + offset(at)) / DAY)
+const minuteOf = (at, offset) => Math.floor(((at + offset(at)) % DAY) / MINUTE)
+const isSunday = (at, offset) => (dayOf(at, offset) + 4) % 7 === 0
+const isDaytime = (at, offset) => minuteOf(at, offset) >= DAY_STARTS && minuteOf(at, offset) < DAY_ENDS
 
 /** By which minute of the day someone has nearly always shat. Null until there are five days to learn from. */
-function usualTime(shits, now) {
-  const today = dayOf(now)
+function usualTime(shits, now, offset) {
+  const today = dayOf(now, offset)
   const first = {}
   for (const at of shits) {
-    const day = dayOf(at)
-    if (day < today && day >= today - 14) first[day] = Math.min(day in first ? first[day] : DAY, minuteOf(at))
+    const day = dayOf(at, offset)
+    if (day < today && day >= today - 14) first[day] = Math.min(day in first ? first[day] : DAY, minuteOf(at, offset))
   }
   const times = Object.values(first).sort((a, b) => a - b)
   return times.length < 5 ? null : times[Math.ceil(times.length * 0.8) - 1]
 }
 
 /** Days in a row with a shit, up to and including yesterday. */
-function streakBefore(shits, now) {
-  const days = new Set(shits.map(dayOf))
+function streakBefore(shits, now, offset) {
+  const days = new Set(shits.map((at) => dayOf(at, offset)))
   let count = 0
-  while (days.has(dayOf(now) - 1 - count)) count++
+  while (days.has(dayOf(now, offset) - 1 - count)) count++
   return count
 }
 
@@ -55,34 +55,34 @@ function race(table, player) {
  * The one reminder of the day for a player, or null.
  * `logs` are theirs as { type, at }, `table` is this week's scores, `lastSent` their previous reminder.
  */
-function forPlayer({ player, logs, table, lastSent, now }) {
-  const today = dayOf(now)
-  if (!isDaytime(now) || (lastSent && dayOf(lastSent) === today)) return null
+function forPlayer({ player, logs, table, lastSent, now, offset }) {
+  const today = dayOf(now, offset)
+  if (!isDaytime(now, offset) || (lastSent && dayOf(lastSent, offset) === today)) return null
   if (!logs.some((l) => l.at > now - 7 * DAY)) return null // stopped playing, leave them alone
 
-  const minute = minuteOf(now)
+  const minute = minuteOf(now, offset)
   // Sunday's reminder is saved for the evening.
-  if (isSunday(now)) {
+  if (isSunday(now, offset)) {
     const close = minute >= FINAL_HOURS && race(table, player)
     if (close) return close
   }
   const shits = logs.filter((l) => l.type === "shit").map((l) => l.at)
-  if (shits.some((at) => dayOf(at) === today)) return null
-  const streak = streakBefore(shits, now)
-  if (!isSunday(now)) {
-    const usual = usualTime(shits, now)
+  if (shits.some((at) => dayOf(at, offset) === today)) return null
+  const streak = streakBefore(shits, now, offset)
+  if (!isSunday(now, offset)) {
+    const usual = usualTime(shits, now, offset)
     if (usual !== null && usual + 60 < LAST_CALL && minute >= usual + 60) return { kind: "forgot", streak }
   }
   if (minute >= LAST_CALL) {
     if (streak >= 2) return { kind: "streak", streak }
-    if (!logs.some((l) => dayOf(l.at) === today)) return { kind: "empty", streak }
+    if (!logs.some((l) => dayOf(l.at, offset) === today)) return { kind: "empty", streak }
   }
   return null
 }
 
-/** The dog's last log when that was too long ago, or null. Again after a day, and not when the dog is simply away. */
-function forDog({ logs, lastSent, now }) {
-  if (!isDaytime(now) || logs.length === 0) return null
+/** A pet's last log when that was too long ago, or null. Again after a day, and not when the pet is simply away. */
+function forPet({ logs, lastSent, now, offset }) {
+  if (!isDaytime(now, offset) || logs.length === 0) return null
   const last = logs.reduce((a, b) => (b.at > a.at ? b : a))
   const since = now - last.at
   if (since < 8 * HOUR || since > 48 * HOUR) return null
@@ -90,4 +90,4 @@ function forDog({ logs, lastSent, now }) {
   return last
 }
 
-module.exports = { forPlayer, forDog, isDaytime, usualTime, streakBefore }
+module.exports = { forPlayer, forPet, isDaytime }

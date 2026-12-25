@@ -42,9 +42,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -56,10 +58,11 @@ import com.sicmatik.app.R
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
+import com.sicmatik.app.domain.Repeats
 import com.sicmatik.app.domain.Scoring
-import com.sicmatik.app.domain.Weeks
 import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.components.Avatar
+import com.sicmatik.app.ui.components.Card
 import com.sicmatik.app.ui.components.LocalEffects
 import com.sicmatik.app.ui.components.LogButton
 import com.sicmatik.app.ui.components.Pill
@@ -82,13 +85,18 @@ fun HomeScreen(
     onUndo: (LogEntry) -> Unit,
     onOpenLog: (LogEntry) -> Unit,
     onOpenPlayer: (Player) -> Unit,
+    onGroup: () -> Unit,
     contentPadding: PaddingValues,
+    /** What logging this now would repeat. */
+    earlier: (LogType, Player) -> Repeats.Earlier? = { _, _ -> null },
 ) {
     val effects = LocalEffects.current
-    val week = Weeks.startOf(state.now)
+    val crew = state.crew
+    val weeks = crew.weeks
+    val week = weeks.startOf(state.now)
     val flying = effects.inFlight.toSet()
-    val standings = remember(state.players, state.logs, week, flying) {
-        Scoring.week(state.players, state.logs.filter { it.id !in flying }, week)
+    val standings = remember(crew, state.logs, week, flying) {
+        Scoring.week(crew.everyone, state.logs.filter { it.id !in flying }, weeks, week)
     }
     val zone = ZoneId.systemDefault()
     val today = Instant.ofEpochMilli(state.now).atZone(zone).toLocalDate()
@@ -99,11 +107,21 @@ fun HomeScreen(
             .groupBy { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }
             .toList()
     }
-    val me = state.players.find { it.id == state.me }
-    val dog = state.players.find { it.isDog }
-    var forDog by rememberSaveable { mutableStateOf(false) }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val target = crew.pets.find { it.id == chosen } ?: crew.self
     var justLogged by remember { mutableStateOf<LogEntry?>(null) }
+    val marks = remember(crew, state.logs) { Repeats.marks(state.logs, crew.everyone) }
+    var suspect by remember { mutableStateOf<Suspect?>(null) }
     val list = rememberLazyListState()
+
+    fun log(type: LogType, player: Player, from: LayoutCoordinates?) {
+        val entry = onAdd(type, player)
+        justLogged = entry
+        if (from != null) {
+            effects.splat(type, from)
+            effects.fly(entry.id, type, from, player.id)
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -116,30 +134,23 @@ fun HomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item("top") { TopBar(state, Weeks.endMillis(week)) }
+            item("top") { TopBar(state, weeks.endMillis(week)) }
             item("podium") { Podium(standings, state.me, onOpenPlayer) }
             item("buttons") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (me != null && dog != null) WhoSwitch(me, dog, forDog) { forDog = it }
+                    if (crew.pets.isNotEmpty()) WhoSwitch(listOf(crew.self) + crew.pets, target, crew.me) { chosen = it.id }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val target = if (forDog && dog != null) dog else me
                         for (type in LogType.entries) {
                             LogButton(
                                 type = type,
                                 title = when {
-                                    forDog && dog != null -> didIt(dog.name, type)
+                                    target.isPet -> didIt(target.name, type)
                                     type == LogType.Shit -> stringResource(R.string.i_shit)
                                     else -> stringResource(R.string.i_pissed)
                                 },
                                 onLogged = { from ->
-                                    if (target != null) {
-                                        val entry = onAdd(type, target)
-                                        justLogged = entry
-                                        if (from != null) {
-                                            effects.splat(type, from)
-                                            effects.fly(entry.id, type, from, target.id)
-                                        }
-                                    }
+                                    val before = earlier(type, target)
+                                    if (before == null) log(type, target, from) else suspect = Suspect(target, before, from)
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -147,6 +158,8 @@ fun HomeScreen(
                     }
                 }
             }
+            if (standings.size > MOST_COLUMNS) item("others") { Others(standings, state.me, onOpenPlayer) }
+            if (crew.people.size == 1) item("alone") { Alone(onGroup) }
             if (days.isEmpty()) item("empty") { EmptyFeed() }
             for ((day, entries) in days) {
                 item("day-$day") {
@@ -157,11 +170,12 @@ fun HomeScreen(
                     )
                 }
                 items(entries, key = { it.id }) { entry ->
-                    val player = state.players.find { it.id == entry.playerId } ?: return@items
+                    val player = crew.find(entry.playerId) ?: return@items
                     FeedRow(
                         entry, player,
-                        loggedBy = state.players.find { it.id == entry.byId },
+                        loggedBy = crew.find(entry.byId),
                         reactions = state.reactions[entry.id].orEmpty().map { it.emoji },
+                        mark = marks[entry.id],
                         onClick = { onOpenLog(entry) },
                         modifier = Modifier.animateItem(
                             fadeInSpec = tween(260), placementSpec = Motion.glide(), fadeOutSpec = tween(180),
@@ -173,7 +187,7 @@ fun HomeScreen(
 
         UndoBar(
             justLogged,
-            state.players,
+            crew.everyone,
             onUndo = { onUndo(it); justLogged = null },
             onDetails = { onOpenLog(it); justLogged = null },
             onTimeout = { justLogged = null },
@@ -182,7 +196,19 @@ fun HomeScreen(
                 .padding(bottom = contentPadding.calculateBottomPadding() + 12.dp, start = 16.dp, end = 16.dp),
         )
     }
+
+    suspect?.let { (player, before, from) ->
+        Suspicion(
+            player, before,
+            loggedBy = crew.find(before.log.byId)?.takeIf { it.id != crew.me }?.name,
+            onLog = { suspect = null; log(before.log.type, player, from) },
+            onCancel = { suspect = null },
+        )
+    }
 }
+
+/** Held, but not logged yet. [from] is the button. */
+private data class Suspect(val player: Player, val before: Repeats.Earlier, val from: LayoutCoordinates?)
 
 @Composable
 private fun TopBar(state: AppState, weekEnd: Long) {
@@ -215,28 +241,47 @@ private fun TopBar(state: AppState, weekEnd: Long) {
     }
 }
 
-/** You or the dog. */
+/** You, or one of the pets. With more than two of them there is only room for faces. */
 @Composable
-private fun WhoSwitch(me: Player, dog: Player, forDog: Boolean, onChange: (Boolean) -> Unit) {
+private fun WhoSwitch(choices: List<Player>, chosen: Player, me: String, onChange: (Player) -> Unit) {
     BoxWithConstraints(
         Modifier.fillMaxWidth().clip(PillShape).background(palette.line).padding(5.dp),
     ) {
-        val half = maxWidth / 2
-        val x by animateDpAsState(if (forDog) half else 0.dp, Motion.glide(), label = "who")
-        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(half).height(46.dp).clip(PillShape).background(palette.raised))
+        val slot = maxWidth / choices.size
+        val x by animateDpAsState(slot * choices.indexOf(chosen), Motion.glide(), label = "who")
+        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(slot).height(46.dp).clip(PillShape).background(palette.raised))
         Row {
-            for ((player, isDog) in listOf(me to false, dog to true)) {
+            for (player in choices) {
+                val name = if (player.id == me) stringResource(R.string.me) else player.name
+                val withName = choices.size <= 3
                 Row(
-                    Modifier.weight(1f).height(46.dp).squishy { onChange(isDog) }.semantics { selected = forDog == isDog },
+                    Modifier.weight(1f).height(46.dp).squishy { onChange(player) }.semantics {
+                        selected = player == chosen
+                        if (!withName) contentDescription = name
+                    }.padding(horizontal = if (withName) 8.dp else 0.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Avatar(player, 32.dp)
-                    Text(
-                        if (isDog) player.name else stringResource(R.string.me),
-                        style = MaterialTheme.typography.labelLarge, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                    if (withName) {
+                        Text(name, style = MaterialTheme.typography.labelLarge, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
+            }
+        }
+    }
+}
+
+/** Racing against nobody is no fun. */
+@Composable
+private fun Alone(onGroup: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.alone_title), style = MaterialTheme.typography.titleLarge, color = palette.text)
+            Text(stringResource(R.string.alone_text), style = MaterialTheme.typography.bodyMedium, color = palette.faint)
+            Pill(onGroup, Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Icon(painterResource(R.drawable.ic_group), null, Modifier.size(20.dp))
+                Text(stringResource(R.string.alone_button))
             }
         }
     }

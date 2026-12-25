@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.sicismatik.app",
+      "sha256_cert_fingerprints": [
+        "5A:59:EA:6B:AE:A2:CB:3F:75:99:F0:60:DE:88:AD:AC:E8:69:0C:4E:EA:CC:AF:82:D1:79:C6:8A:2C:CC:30:9C"
+      ]
+    }
+  }
+]

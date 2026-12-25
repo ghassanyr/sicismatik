@@ -44,7 +44,7 @@ import com.sicmatik.app.ui.theme.palette
 
 /** The part of your own profile that is about this phone, not about you. */
 @Composable
-fun PhoneSettings(prefs: PushPrefs, dogName: String?, onPrefs: (PushPrefs) -> Unit, onAddWidget: (() -> Unit)?) {
+fun PhoneSettings(prefs: PushPrefs, hasWalks: Boolean, onPrefs: (PushPrefs) -> Unit, onAddWidget: (() -> Unit)?, onAddScores: (() -> Unit)?) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
@@ -63,10 +63,8 @@ fun PhoneSettings(prefs: PushPrefs, dogName: String?, onPrefs: (PushPrefs) -> Un
                     Switch(stringResource(R.string.channel_reminders), prefs.reminders, stringResource(R.string.reminders_hint)) {
                         onPrefs(prefs.copy(reminders = it))
                     }
-                    if (!dogName.isNullOrBlank()) {
-                        Switch(stringResource(R.string.dog_walk, dogName), prefs.dog, stringResource(R.string.dog_walk_hint)) {
-                            onPrefs(prefs.copy(dog = it))
-                        }
+                    if (hasWalks) {
+                        Switch(stringResource(R.string.channel_pets), prefs.pets, stringResource(R.string.walks_hint)) { onPrefs(prefs.copy(pets = it)) }
                     }
                 } else {
                     Text(
@@ -84,11 +82,14 @@ fun PhoneSettings(prefs: PushPrefs, dogName: String?, onPrefs: (PushPrefs) -> Un
         if (onAddWidget != null) {
             Pill(onAddWidget, Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_widget), textAlign = TextAlign.Center) }
         }
+        if (onAddScores != null) {
+            Pill(onAddScores, Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_score_widget), textAlign = TextAlign.Center) }
+        }
     }
 }
 
 @Composable
-private fun Switch(label: String, on: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
+internal fun Switch(label: String, on: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
     val haptics = rememberHaptics()
     val at by animateFloatAsState(if (on) 1f else 0f, Motion.bouncy(), label = "switch")
     val track by animateColorAsState(if (on) palette.piss else palette.line, label = "track")

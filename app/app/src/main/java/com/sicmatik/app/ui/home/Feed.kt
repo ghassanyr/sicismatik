@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sicmatik.app.R
@@ -28,6 +29,7 @@ import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
+import com.sicmatik.app.domain.Repeats
 import com.sicmatik.app.ui.components.Avatar
 import com.sicmatik.app.ui.components.squishy
 import com.sicmatik.app.ui.theme.CardShape
@@ -82,6 +84,7 @@ fun FeedRow(
     reactions: List<String>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    mark: Repeats.Mark? = null,
 ) {
     Row(
         modifier
@@ -107,7 +110,7 @@ fun FeedRow(
         }
         Column(Modifier.weight(1f).padding(start = 2.dp)) {
             Text(
-                didIt(player.name.ifBlank { stringResource(R.string.free_spot) }, entry.type),
+                didIt(player.name.ifBlank { stringResource(R.string.nameless) }, entry.type),
                 style = MaterialTheme.typography.titleMedium, color = palette.text,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -117,6 +120,12 @@ fun FeedRow(
             ).filter { it.isNotEmpty() }.joinToString(" · ")
             if (second.isNotEmpty()) {
                 Text(second, style = MaterialTheme.typography.labelMedium, color = palette.faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (mark != null) {
+                Text(stringResource(R.string.repeat_mark, mark.number, mark.minutes), style = MaterialTheme.typography.labelMedium, color = palette.alert)
+            }
+            if (entry.doubted) {
+                Text(stringResource(R.string.doubted), style = MaterialTheme.typography.labelMedium, color = palette.alert)
             }
             if (entry.rejected) {
                 Text(stringResource(R.string.rejected), style = MaterialTheme.typography.labelMedium, color = palette.alert)
@@ -131,7 +140,10 @@ fun FeedRow(
                 if (entry.rev > 0) {
                     Icon(painterResource(R.drawable.ic_clock), stringResource(R.string.waiting), Modifier.size(13.dp), tint = palette.faint)
                 }
-                Text("+${entry.type.points}", style = MaterialTheme.typography.labelMedium, color = palette.faint)
+                Text(
+                    "+${entry.type.points}", style = MaterialTheme.typography.labelMedium, color = palette.faint,
+                    textDecoration = if (entry.doubted) TextDecoration.LineThrough else null,
+                )
             }
         }
     }

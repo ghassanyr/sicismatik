@@ -57,6 +57,7 @@ import com.sicmatik.app.MainActivity
 import com.sicmatik.app.R
 import com.sicmatik.app.SicmatikApp
 import com.sicmatik.app.data.Repository
+import com.sicmatik.app.data.WidgetAsk
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
 import kotlinx.coroutines.CancellationException
@@ -65,6 +66,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 
 class SicmatikWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget = SicmatikWidget()
@@ -99,26 +101,30 @@ class SicmatikWidget : GlanceAppWidget() {
 }
 
 /** By player, without the players who have no photo. */
-private suspend fun loadPhotos(state: WidgetState?, load: suspend (Player) -> ImageBitmap?): Map<String, Bitmap> = buildMap {
+internal suspend fun loadPhotos(state: WidgetState?, load: suspend (Player) -> ImageBitmap?): Map<String, Bitmap> = buildMap {
     for (s in state?.standings.orEmpty()) load(s.player)?.let { put(s.player.id, it.asAndroidBitmap()) }
 }
 
 private val Context.repository get() = (applicationContext as SicmatikApp).repository
 
-private fun currentState(r: Repository) = WidgetState.of(
-    r.players.value, r.logs.value.values, r.me.value, r.widgetForDog.value, r.widgetUndo.value,
-    System.currentTimeMillis(),
+internal fun currentState(r: Repository) = WidgetState.of(
+    r.crew.value, r.logs.value.values, r.widgetFor.value, r.widgetUndo.value, System.currentTimeMillis(), r.widgetAsk.value,
 )
 
-private fun widgetStates(r: Repository): Flow<WidgetState?> =
-    combine(r.players, r.logs, r.me, r.widgetForDog, r.widgetUndo) { _, _, _, _, _ -> currentState(r) }.distinctUntilChanged()
+internal fun widgetStates(r: Repository): Flow<WidgetState?> =
+    combine(r.crew, r.logs, r.widgetFor, r.widgetUndo, r.widgetAsk) { _, _, _, _, _ -> currentState(r) }.distinctUntilChanged()
 
-/** Redraws the widget whenever something it shows changes, wherever the change came from. */
+private suspend fun updateWidgets(context: Context) {
+    SicmatikWidget().updateAll(context)
+    ScoreWidget().updateAll(context)
+}
+
+/** Redraws the widgets whenever something they show changes, wherever the change came from. */
 suspend fun keepWidgetFresh(context: Context, repository: Repository) {
     repository.awaitReady()
     widgetStates(repository).conflate().collect {
         try {
-            SicmatikWidget().updateAll(context)
+            updateWidgets(context)
         } catch (e: RuntimeException) {
             if (e is CancellationException) throw e
             Log.w("Sicmatik", "widget not updated", e) // some launchers have no widgets at all
@@ -126,8 +132,8 @@ suspend fun keepWidgetFresh(context: Context, repository: Repository) {
     }
 }
 
-private val Ink = ColorProvider(Color(0xFF43281A), Color(0xFFFCEBD0))
-private val Faint = ColorProvider(Color(0xFF85674F), Color(0xFFBFA184))
+internal val Ink = ColorProvider(Color(0xFF43281A), Color(0xFFFCEBD0))
+internal val Faint = ColorProvider(Color(0xFF85674F), Color(0xFFBFA184))
 private val OnShit = ColorProvider(Color(0xFFFFF4DF), Color(0xFFFFF4DF))
 private val OnPiss = ColorProvider(Color(0xFF43281A), Color(0xFF43281A))
 
@@ -154,8 +160,8 @@ internal fun WidgetContent(state: WidgetState?, photos: Map<String, Bitmap> = em
 /** One row high. */
 @Composable
 private fun Flat(state: WidgetState, photos: Map<String, Bitmap>, wide: Boolean) {
-    if (state.undo != null) {
-        UndoBar(state.undo.type, GlanceModifier.fillMaxSize())
+    if (state.isAsking) {
+        QuestionBar(state, GlanceModifier.fillMaxSize(), roomy = wide)
         return
     }
     Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -172,8 +178,8 @@ private fun Flat(state: WidgetState, photos: Map<String, Bitmap>, wide: Boolean)
 @Composable
 private fun Small(state: WidgetState, photos: Map<String, Bitmap>) {
     Column(GlanceModifier.fillMaxSize()) {
-        if (state.undo != null) {
-            UndoBar(state.undo.type, GlanceModifier.fillMaxWidth().defaultWeight())
+        if (state.isAsking) {
+            QuestionBar(state, GlanceModifier.fillMaxWidth().defaultWeight())
         } else {
             Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
                 ThronePicture(state, photos, GlanceModifier.defaultWeight().fillMaxHeight())
@@ -196,7 +202,7 @@ private fun Wide(state: WidgetState, photos: Map<String, Bitmap>) {
         }
         Spacer(GlanceModifier.width(8.dp))
         Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-            if (state.undo != null) UndoBar(state.undo.type, GlanceModifier.fillMaxWidth().height(30.dp))
+            if (state.isAsking) QuestionBar(state, GlanceModifier.fillMaxWidth().height(30.dp))
             else Switch(state, photos, showName = true, GlanceModifier.fillMaxWidth())
             Spacer(GlanceModifier.height(6.dp))
             LogButtons(state, GlanceModifier.fillMaxWidth().defaultWeight())
@@ -204,7 +210,7 @@ private fun Wide(state: WidgetState, photos: Map<String, Bitmap>) {
     }
 }
 
-/** With everyone who isn't on the throne lined up below it. */
+/** With the next few who aren't on the throne lined up below it. */
 @Composable
 private fun Tall(state: WidgetState, photos: Map<String, Bitmap>) {
     Column(GlanceModifier.fillMaxSize()) {
@@ -216,7 +222,7 @@ private fun Tall(state: WidgetState, photos: Map<String, Bitmap>) {
         }
         ThroneLine(state)
         Spacer(GlanceModifier.height(4.dp))
-        if (state.undo != null) UndoBar(state.undo.type, GlanceModifier.fillMaxWidth().height(30.dp))
+        if (state.isAsking) QuestionBar(state, GlanceModifier.fillMaxWidth().height(30.dp), roomy = true)
         else if (state.leaders.size < state.standings.size) Others(state, photos)
         Spacer(GlanceModifier.height(8.dp))
         LogButtons(state, GlanceModifier.fillMaxWidth().height(56.dp))
@@ -256,7 +262,8 @@ private fun ThroneLine(state: WidgetState) {
 private fun Switch(state: WidgetState, photos: Map<String, Bitmap>, showName: Boolean, modifier: GlanceModifier = GlanceModifier) {
     val context = LocalContext.current
     Row(
-        modifier.height(30.dp)
+        if (!state.canSwitch) modifier.height(30.dp).clickable(openApp())
+        else modifier.height(30.dp)
             .clickable(actionRunCallback<SwitchPlayer>())
             .semantics { contentDescription = context.getString(R.string.widget_switch, state.player.name) },
         horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
@@ -266,8 +273,10 @@ private fun Switch(state: WidgetState, photos: Map<String, Bitmap>, showName: Bo
             Spacer(GlanceModifier.width(5.dp))
             Text(state.player.name, style = TextStyle(Ink, 13.sp, FontWeight.Bold), maxLines = 1, modifier = GlanceModifier.defaultWeight())
         }
-        Spacer(GlanceModifier.width(3.dp))
-        Image(ImageProvider(R.drawable.ic_swap), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(Faint))
+        if (state.canSwitch) {
+            Spacer(GlanceModifier.width(3.dp))
+            Image(ImageProvider(R.drawable.ic_swap), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(Faint))
+        }
     }
 }
 
@@ -282,10 +291,10 @@ private fun Face(player: Player, photos: Map<String, Bitmap>, size: Int) {
 private fun Others(state: WidgetState, photos: Map<String, Bitmap>) {
     val context = LocalContext.current
     Row(GlanceModifier.fillMaxWidth().height(30.dp).clickable(openApp())) {
-        for (s in state.standings - state.leaders.toSet()) {
+        for (s in state.runnersUp) {
             Row(
                 GlanceModifier.defaultWeight().fillMaxHeight()
-                    .semantics { contentDescription = "${s.player.name.ifBlank { context.getString(R.string.free_spot) }}: ${s.points}" },
+                    .semantics { contentDescription = "${s.player.name.ifBlank { context.getString(R.string.nameless) }}: ${s.points}" },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
             ) {
                 Face(s.player, photos, 22)
@@ -323,17 +332,33 @@ private fun LogButton(type: LogType, state: WidgetState, icon: Int, modifier: Gl
     }
 }
 
+/** Whether you mean it, or else whether to take the last one back. */
 @Composable
-private fun UndoBar(type: LogType, modifier: GlanceModifier) {
-    Box(
-        modifier.background(ImageProvider(R.drawable.widget_undo)).clickable(actionRunCallback<Undo>()),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(LocalContext.current.getString(R.string.widget_undo, type.points), style = TextStyle(Ink, 14.sp, FontWeight.Bold), maxLines = 1)
+private fun QuestionBar(state: WidgetState, modifier: GlanceModifier, roomy: Boolean = false) {
+    val context = LocalContext.current
+    if (state.ask == null) {
+        Answer(context.getString(R.string.widget_undo, state.undo?.type?.points ?: return), actionRunCallback<Undo>(), modifier)
+        return
+    }
+    val (yes, no) = context.getString(R.string.widget_ask_log) to context.getString(R.string.cancel)
+    Row(modifier) {
+        Answer(if (roomy) yes else context.getString(R.string.widget_ask), actionRunCallback<ConfirmLog>(), GlanceModifier.defaultWeight().fillMaxHeight(), yes, 13)
+        Spacer(GlanceModifier.width(6.dp))
+        Answer(if (roomy) no else "✕", actionRunCallback<CancelLog>(), GlanceModifier.width(if (roomy) 64.dp else 28.dp).fillMaxHeight(), no, 13)
     }
 }
 
-private fun openApp(): Action = actionStartActivity<MainActivity>()
+@Composable
+private fun Answer(text: String, action: Action, modifier: GlanceModifier, description: String = text, size: Int = 14) {
+    Box(
+        modifier.background(ImageProvider(R.drawable.widget_undo)).clickable(action).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = TextStyle(Ink, size.sp, FontWeight.Bold), maxLines = 1)
+    }
+}
+
+internal fun openApp(): Action = actionStartActivity<MainActivity>()
 
 private val TypeKey = ActionParameters.Key<String>("type")
 
@@ -344,16 +369,46 @@ class AddLog : ActionCallback {
         val repository = context.repository
         repository.awaitReady()
         val player = currentState(repository)?.player ?: return
-        val entry = repository.add(LogType.of(parameters[TypeKey] ?: return), player.id)
-        repository.widgetUndo.value = entry.id
-        SicmatikWidget().updateAll(context)
-        delay(UNDO_MILLIS)
-        // A newer log has its own countdown.
-        if (repository.widgetUndo.compareAndSet(entry.id, null)) SicmatikWidget().updateAll(context)
+        val type = LogType.of(parameters[TypeKey] ?: return)
+        if (repository.earlier(type, player) == null) {
+            logNow(context, type, player.id)
+            return
+        }
+        val ask = WidgetAsk(type, player.id)
+        repository.widgetAsk.value = ask
+        updateWidgets(context)
+        delay(ANSWER_MILLIS)
+        // No answer means no. Another tap has its own countdown.
+        if (repository.widgetAsk.compareAndSet(ask, null)) updateWidgets(context)
     }
+}
 
-    private companion object {
-        const val UNDO_MILLIS = 6_000L // Android stops this kind of work after 10 seconds
+private const val ANSWER_MILLIS = 6_000L // Android stops this kind of work after 10 seconds
+
+private suspend fun logNow(context: Context, type: LogType, playerId: String) {
+    val repository = context.repository
+    val entry = repository.add(type, playerId)
+    repository.widgetUndo.value = entry.id
+    updateWidgets(context)
+    delay(ANSWER_MILLIS)
+    // A newer log has its own countdown.
+    if (repository.widgetUndo.compareAndSet(entry.id, null)) updateWidgets(context)
+}
+
+class ConfirmLog : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val repository = context.repository
+        repository.awaitReady()
+        // Nothing when it was too late, or tapped twice.
+        val ask = repository.widgetAsk.getAndUpdate { null } ?: return
+        logNow(context, ask.type, ask.playerId)
+    }
+}
+
+class CancelLog : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        context.repository.widgetAsk.value = null
+        updateWidgets(context)
     }
 }
 
@@ -364,7 +419,7 @@ class Undo : ActionCallback {
         val id = repository.widgetUndo.value
         repository.widgetUndo.value = null
         if (id != null) repository.change(id) { it.copy(deleted = true) }
-        SicmatikWidget().updateAll(context)
+        updateWidgets(context)
     }
 }
 
@@ -372,7 +427,10 @@ class SwitchPlayer : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val repository = context.repository
         repository.awaitReady()
-        repository.setWidgetForDog(!repository.widgetForDog.value)
-        SicmatikWidget().updateAll(context)
+        repository.widgetAsk.value = null
+        // You, then each pet, then you again.
+        val pets = repository.crew.value?.pets.orEmpty()
+        repository.setWidgetFor(pets.getOrNull(pets.indexOfFirst { it.id == repository.widgetFor.value } + 1)?.id)
+        updateWidgets(context)
     }
 }
