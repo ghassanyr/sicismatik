@@ -57,6 +57,7 @@ import com.sicmatik.app.MainActivity
 import com.sicmatik.app.R
 import com.sicmatik.app.SicmatikApp
 import com.sicmatik.app.data.Repository
+import com.sicmatik.app.data.WidgetAsk
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
 import kotlinx.coroutines.CancellationException
@@ -65,6 +66,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 
 class SicmatikWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget = SicmatikWidget()
@@ -106,11 +108,11 @@ internal suspend fun loadPhotos(state: WidgetState?, load: suspend (Player) -> I
 private val Context.repository get() = (applicationContext as SicmatikApp).repository
 
 internal fun currentState(r: Repository) = WidgetState.of(
-    r.crew.value, r.logs.value.values, r.widgetFor.value, r.widgetUndo.value, System.currentTimeMillis(),
+    r.crew.value, r.logs.value.values, r.widgetFor.value, r.widgetUndo.value, System.currentTimeMillis(), r.widgetAsk.value,
 )
 
 internal fun widgetStates(r: Repository): Flow<WidgetState?> =
-    combine(r.crew, r.logs, r.widgetFor, r.widgetUndo) { _, _, _, _ -> currentState(r) }.distinctUntilChanged()
+    combine(r.crew, r.logs, r.widgetFor, r.widgetUndo, r.widgetAsk) { _, _, _, _, _ -> currentState(r) }.distinctUntilChanged()
 
 private suspend fun updateWidgets(context: Context) {
     SicmatikWidget().updateAll(context)
@@ -158,8 +160,8 @@ internal fun WidgetContent(state: WidgetState?, photos: Map<String, Bitmap> = em
 /** One row high. */
 @Composable
 private fun Flat(state: WidgetState, photos: Map<String, Bitmap>, wide: Boolean) {
-    if (state.undo != null) {
-        UndoBar(state.undo.type, GlanceModifier.fillMaxSize())
+    if (state.isAsking) {
+        QuestionBar(state, GlanceModifier.fillMaxSize(), roomy = wide)
         return
     }
     Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -176,8 +178,8 @@ private fun Flat(state: WidgetState, photos: Map<String, Bitmap>, wide: Boolean)
 @Composable
 private fun Small(state: WidgetState, photos: Map<String, Bitmap>) {
     Column(GlanceModifier.fillMaxSize()) {
-        if (state.undo != null) {
-            UndoBar(state.undo.type, GlanceModifier.fillMaxWidth().defaultWeight())
+        if (state.isAsking) {
+            QuestionBar(state, GlanceModifier.fillMaxWidth().defaultWeight())
         } else {
             Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
                 ThronePicture(state, photos, GlanceModifier.defaultWeight().fillMaxHeight())
@@ -200,7 +202,7 @@ private fun Wide(state: WidgetState, photos: Map<String, Bitmap>) {
         }
         Spacer(GlanceModifier.width(8.dp))
         Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-            if (state.undo != null) UndoBar(state.undo.type, GlanceModifier.fillMaxWidth().height(30.dp))
+            if (state.isAsking) QuestionBar(state, GlanceModifier.fillMaxWidth().height(30.dp))
             else Switch(state, photos, showName = true, GlanceModifier.fillMaxWidth())
             Spacer(GlanceModifier.height(6.dp))
             LogButtons(state, GlanceModifier.fillMaxWidth().defaultWeight())
@@ -220,7 +222,7 @@ private fun Tall(state: WidgetState, photos: Map<String, Bitmap>) {
         }
         ThroneLine(state)
         Spacer(GlanceModifier.height(4.dp))
-        if (state.undo != null) UndoBar(state.undo.type, GlanceModifier.fillMaxWidth().height(30.dp))
+        if (state.isAsking) QuestionBar(state, GlanceModifier.fillMaxWidth().height(30.dp), roomy = true)
         else if (state.leaders.size < state.standings.size) Others(state, photos)
         Spacer(GlanceModifier.height(8.dp))
         LogButtons(state, GlanceModifier.fillMaxWidth().height(56.dp))
@@ -330,13 +332,29 @@ private fun LogButton(type: LogType, state: WidgetState, icon: Int, modifier: Gl
     }
 }
 
+/** Whether you mean it, or else whether to take the last one back. */
 @Composable
-private fun UndoBar(type: LogType, modifier: GlanceModifier) {
+private fun QuestionBar(state: WidgetState, modifier: GlanceModifier, roomy: Boolean = false) {
+    val context = LocalContext.current
+    if (state.ask == null) {
+        Answer(context.getString(R.string.widget_undo, state.undo?.type?.points ?: return), actionRunCallback<Undo>(), modifier)
+        return
+    }
+    val (yes, no) = context.getString(R.string.widget_ask_log) to context.getString(R.string.cancel)
+    Row(modifier) {
+        Answer(if (roomy) yes else context.getString(R.string.widget_ask), actionRunCallback<ConfirmLog>(), GlanceModifier.defaultWeight().fillMaxHeight(), yes, 13)
+        Spacer(GlanceModifier.width(6.dp))
+        Answer(if (roomy) no else "✕", actionRunCallback<CancelLog>(), GlanceModifier.width(if (roomy) 64.dp else 28.dp).fillMaxHeight(), no, 13)
+    }
+}
+
+@Composable
+private fun Answer(text: String, action: Action, modifier: GlanceModifier, description: String = text, size: Int = 14) {
     Box(
-        modifier.background(ImageProvider(R.drawable.widget_undo)).clickable(actionRunCallback<Undo>()),
+        modifier.background(ImageProvider(R.drawable.widget_undo)).clickable(action).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Text(LocalContext.current.getString(R.string.widget_undo, type.points), style = TextStyle(Ink, 14.sp, FontWeight.Bold), maxLines = 1)
+        Text(text, style = TextStyle(Ink, size.sp, FontWeight.Bold), maxLines = 1)
     }
 }
 
@@ -351,16 +369,46 @@ class AddLog : ActionCallback {
         val repository = context.repository
         repository.awaitReady()
         val player = currentState(repository)?.player ?: return
-        val entry = repository.add(LogType.of(parameters[TypeKey] ?: return), player.id)
-        repository.widgetUndo.value = entry.id
+        val type = LogType.of(parameters[TypeKey] ?: return)
+        if (repository.earlier(type, player) == null) {
+            logNow(context, type, player.id)
+            return
+        }
+        val ask = WidgetAsk(type, player.id)
+        repository.widgetAsk.value = ask
         updateWidgets(context)
-        delay(UNDO_MILLIS)
-        // A newer log has its own countdown.
-        if (repository.widgetUndo.compareAndSet(entry.id, null)) updateWidgets(context)
+        delay(ANSWER_MILLIS)
+        // No answer means no. Another tap has its own countdown.
+        if (repository.widgetAsk.compareAndSet(ask, null)) updateWidgets(context)
     }
+}
 
-    private companion object {
-        const val UNDO_MILLIS = 6_000L // Android stops this kind of work after 10 seconds
+private const val ANSWER_MILLIS = 6_000L // Android stops this kind of work after 10 seconds
+
+private suspend fun logNow(context: Context, type: LogType, playerId: String) {
+    val repository = context.repository
+    val entry = repository.add(type, playerId)
+    repository.widgetUndo.value = entry.id
+    updateWidgets(context)
+    delay(ANSWER_MILLIS)
+    // A newer log has its own countdown.
+    if (repository.widgetUndo.compareAndSet(entry.id, null)) updateWidgets(context)
+}
+
+class ConfirmLog : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val repository = context.repository
+        repository.awaitReady()
+        // Nothing when it was too late, or tapped twice.
+        val ask = repository.widgetAsk.getAndUpdate { null } ?: return
+        logNow(context, ask.type, ask.playerId)
+    }
+}
+
+class CancelLog : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        context.repository.widgetAsk.value = null
+        updateWidgets(context)
     }
 }
 
@@ -379,6 +427,7 @@ class SwitchPlayer : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val repository = context.repository
         repository.awaitReady()
+        repository.widgetAsk.value = null
         // You, then each pet, then you again.
         val pets = repository.crew.value?.pets.orEmpty()
         repository.setWidgetFor(pets.getOrNull(pets.indexOfFirst { it.id == repository.widgetFor.value } + 1)?.id)

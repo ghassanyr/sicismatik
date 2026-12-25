@@ -31,6 +31,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** [at] tells two taps for the same thing apart. */
+data class WidgetAsk(val type: LogType, val playerId: String, val at: Long = System.nanoTime())
+
 /**
  * Everything the app shows lives here in memory. Changes appear at once, are written to the
  * phone's database, and reach the server when there is a connection.
@@ -81,6 +84,9 @@ class Repository(
 
     /** Logged from the widget a moment ago, so it can still offer to undo it. */
     val widgetUndo = MutableStateFlow<String?>(null)
+
+    /** The widget was tapped for something suspicious, and waits for whether you mean it. */
+    val widgetAsk = MutableStateFlow<WidgetAsk?>(null)
 
     /** True once the phone's own data has been read. */
     val ready: StateFlow<Boolean> = _ready
@@ -175,6 +181,7 @@ class Repository(
         _pushPrefs.value = PushPrefs()
         _widgetFor.value = null
         widgetUndo.value = null
+        widgetAsk.value = null
         withContext(disk) {
             val phone = db["push_token"]
             db.clear()

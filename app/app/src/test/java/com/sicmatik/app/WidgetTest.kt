@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.test.core.app.ApplicationProvider
+import com.sicmatik.app.data.WidgetAsk
 import com.sicmatik.app.domain.Crew
 import com.sicmatik.app.domain.Group
 import com.sicmatik.app.domain.LogEntry
@@ -64,8 +65,8 @@ class WidgetTest {
         log("1", "a", LogType.Shit, 2), log("2", "a", LogType.Piss, 1), log("3", "a", LogType.Piss, 5), log("4", "a", LogType.Piss, 22),
         log("5", "jc", LogType.Piss, 1), log("9", "b", LogType.Piss, 4), log("6", "b", LogType.Shit, 3), log("7", "b", LogType.Shit, 30), log("8", "a", LogType.Shit, 1).copy(deleted = true),
     )
-    private fun state(forPet: String? = null, undo: String? = null, logs: List<LogEntry> = this.logs, players: List<Player> = this.players) =
-        WidgetState.of(crew(players), logs, forPet, undo, now)
+    private fun state(forPet: String? = null, undo: String? = null, logs: List<LogEntry> = this.logs, players: List<Player> = this.players, ask: WidgetAsk? = null) =
+        WidgetState.of(crew(players), logs, forPet, undo, now, ask)
 
     /** The pictures live outside Java's own memory, so it doesn't notice by itself how much they take. */
     @After fun freePictures() = System.gc()
@@ -85,6 +86,25 @@ class WidgetTest {
         assertNull("nobody signed in", WidgetState.of(null, logs, null, null, now))
         assertEquals("a pet that is gone", "Ayça", state(forPet = "x")!!.player.name)
         assertNull("an undone log can't be undone again", state(undo = "8")!!.undo)
+    }
+
+    @Test fun `the question goes before undo, and is only about who the buttons are for`() {
+        val ask = WidgetAsk(LogType.Shit, "a")
+        assertEquals(LogType.Shit, state(undo = "1", ask = ask)!!.ask)
+        assertNull(state(forPet = "jc", ask = ask)!!.ask)
+        assertNull(state()!!.ask)
+    }
+
+    @Test fun asking() {
+        val state = state(undo = "1", ask = WidgetAsk(LogType.Shit, "a"))
+        val sizes = mapOf("flat" to SicmatikWidget.Flat, "strip" to SicmatikWidget.Strip, "small" to SicmatikWidget.Small, "wide" to SicmatikWidget.Wide, "tall" to SicmatikWidget.Tall)
+        for ((name, size) in sizes) shot("ask-$name", size, state)
+        shot("ask-night", SicmatikWidget.Tall, state, night = true)
+    }
+    @Test @Config(qualifiers = "en-rUS-w360dp-h700dp-xhdpi") fun askingEnglish() {
+        for ((name, size) in mapOf("flat" to SicmatikWidget.Flat, "wide" to SicmatikWidget.Wide, "tall" to SicmatikWidget.Tall)) {
+            shot("ask-$name-en", size, state(ask = WidgetAsk(LogType.Shit, "a")))
+        }
     }
 
     @Test fun `you are always among the next few`() {

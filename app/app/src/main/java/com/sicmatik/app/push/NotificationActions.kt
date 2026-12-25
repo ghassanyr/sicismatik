@@ -9,7 +9,7 @@ import com.sicmatik.app.domain.LogType
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The buttons under a notification: log it, or take that back. */
+/** The buttons under a notification: log it, be sure about it, or take it back. */
 class NotificationActions : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as SicmatikApp
@@ -29,6 +29,10 @@ class NotificationActions : BroadcastReceiver() {
         val repository = app.repository
         repository.awaitReady()
         val tag = intent.getStringExtra(TAG) ?: return
+        if (intent.getBooleanExtra(CANCEL, false)) {
+            Notifications.remove(app, tag)
+            return
+        }
         val undo = intent.getStringExtra(UNDO)
         if (undo != null) {
             repository.change(undo) { it.copy(deleted = true) }
@@ -37,7 +41,13 @@ class NotificationActions : BroadcastReceiver() {
         }
         val crew = repository.crew.value ?: return
         val player = crew.members.find { it.id == (intent.getStringExtra(PLAYER) ?: crew.me) } ?: return
-        val entry = repository.add(LogType.of(intent.getStringExtra(TYPE).orEmpty()), player.id)
+        val type = LogType.of(intent.getStringExtra(TYPE).orEmpty())
+        val earlier = if (intent.getBooleanExtra(SURE, false)) null else repository.earlier(type, player)
+        if (earlier != null) {
+            Notifications.askAgain(app, tag, player, earlier, loggedBy = crew.find(earlier.log.byId)?.takeIf { it.id != crew.me }?.name)
+            return
+        }
+        val entry = repository.add(type, player.id)
         Notifications.showLogged(app, tag, player, entry)
     }
 
@@ -46,10 +56,16 @@ class NotificationActions : BroadcastReceiver() {
         private const val TYPE = "type"
         private const val PLAYER = "player"
         private const val UNDO = "undo"
+        private const val SURE = "sure"
+        private const val CANCEL = "cancel"
 
-        /** For [playerId], or for whoever owns this phone. */
-        fun log(context: Context, tag: String, type: LogType, playerId: String?): PendingIntent =
-            pending(context, "log/$tag/${type.wire}") { putExtra(TAG, tag).putExtra(TYPE, type.wire).putExtra(PLAYER, playerId) }
+        /** For [playerId], or for whoever owns this phone. It asks before logging a repeat, unless you are [sure]. */
+        fun log(context: Context, tag: String, type: LogType, playerId: String?, sure: Boolean = false): PendingIntent =
+            pending(context, "log/$tag/${type.wire}" + if (sure) "/sure" else "") {
+                putExtra(TAG, tag).putExtra(TYPE, type.wire).putExtra(PLAYER, playerId).putExtra(SURE, sure)
+            }
+
+        fun cancel(context: Context, tag: String): PendingIntent = pending(context, "cancel/$tag") { putExtra(TAG, tag).putExtra(CANCEL, true) }
 
         fun undo(context: Context, tag: String, logId: String): PendingIntent =
             pending(context, "undo/$tag") { putExtra(TAG, tag).putExtra(UNDO, logId) }

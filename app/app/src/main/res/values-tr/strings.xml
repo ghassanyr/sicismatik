@@ -121,6 +121,8 @@
     <string name="widget_empty">Taht boş</string>
     <string name="widget_tied">Berabere</string>
     <string name="widget_switch">Kimin için: %s. Değiştirmek için dokun</string>
+    <string name="widget_ask">Emin?</string>
+    <string name="widget_ask_log">Cidden? Yaz</string>
     <string name="widget_undo">+%d · Geri al</string>
     <string name="welcome_text">Kim daha çok sıçıyor? Arkadaşlarınla yarış, haftanın tacını kap.</string>
     <string name="continue_with_google">Google ile devam et</string>

@@ -2,6 +2,10 @@ package com.sicmatik.app
 
 import android.app.Notification
 import android.app.NotificationManager
+import androidx.glance.GlanceId
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
+import androidx.glance.appwidget.action.ActionCallback
 import androidx.test.core.app.ApplicationProvider
 import com.sicmatik.app.data.Api
 import com.sicmatik.app.domain.Crew
@@ -11,9 +15,14 @@ import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reminders
 import com.sicmatik.app.push.Notifications
+import com.sicmatik.app.widget.AddLog
+import com.sicmatik.app.widget.CancelLog
+import com.sicmatik.app.widget.ConfirmLog
+import com.sicmatik.app.widget.SwitchPlayer
 import java.time.Instant
 import java.time.ZoneId
 import java.util.TimeZone
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -129,7 +138,8 @@ class RemindersTest {
         error("timed out: $what")
     }
 
-    @Test fun `the buttons log and undo without opening the app`() {
+    private fun logs() = app.repository.logs.value.values.toList()
+    private fun moveIn() {
         waitFor("ready") { app.repository.ready.value }
         val field = app.repository.javaClass.getDeclaredField("_crew").apply { isAccessible = true }
         @Suppress("UNCHECKED_CAST")
@@ -137,8 +147,10 @@ class RemindersTest {
             Group("g", "", "Europe/Istanbul", "CODE"), "me",
             listOf(Player("me", "Ayça", false, 0, "", 1, group = "g", user = "u"), Player("jc", "Jc", true, 0, "", 4, group = "g")),
         )
-        fun logs() = app.repository.logs.value.values.toList()
+    }
 
+    @Test fun `the buttons log and undo without opening the app`() {
+        moveIn()
         remind("kind" to "streak", "streak" to "6")
         assertEquals(listOf("Sıçtım", "İşedim"), posted("reminders")!!.actions.map { it.title.toString() })
         posted("reminders")!!.actions[1].actionIntent.send()
@@ -151,5 +163,53 @@ class RemindersTest {
         Notifications.show(app, mapOf("event" to "pet", "player" to "jc", "name" to "Jc", "type" to "piss", "at" to "${now - 9 * hour}"), zone, now = now)
         posted("pet-jc")!!.actions[0].actionIntent.send()
         waitFor("dog log") { logs().any { it.playerId == "jc" && it.byId == "me" && it.type == LogType.Shit } }
+    }
+
+    @Test fun `a repeat is only logged when you say so`() {
+        moveIn()
+        fun tap(button: String) = posted("reminders")!!.actions.first { it.title == button }.actionIntent.send()
+        app.repository.add(LogType.Shit, "me")
+        remind("kind" to "streak", "streak" to "6")
+        tap("Sıçtım")
+        waitFor("question") { text("reminders")?.first == "1 dakika sonra bir tane daha mı?" }
+        assertEquals(1, logs().size)
+        tap("Vazgeç")
+        waitFor("gone") { posted("reminders") == null }
+        assertEquals(1, logs().size)
+
+        remind("kind" to "streak", "streak" to "6")
+        tap("Sıçtım")
+        waitFor("question again") { posted("reminders")!!.actions.any { it.title == "Kaydet" } }
+        tap("Kaydet")
+        waitFor("logged") { logs().size == 2 && text("reminders")?.first == "Ayça sıçtı" }
+
+        remind("kind" to "streak", "streak" to "6")
+        tap("İşedim")
+        waitFor("the other kind doesn't ask") { logs().size == 3 }
+    }
+
+    @Test fun `the widget asks as well, and no answer means no`() {
+        moveIn()
+        val nowhere = object : GlanceId {}
+        val shit = actionParametersOf(ActionParameters.Key<String>("type") to "shit")
+        fun tap(action: ActionCallback) = app.scope.launch { action.onAction(app, nowhere, shit) }
+        fun asked() = app.repository.widgetAsk.value
+        tap(AddLog()); waitFor("first") { logs().size == 1 }
+        tap(AddLog()); waitFor("asked") { asked()?.type == LogType.Shit }
+        tap(CancelLog()); waitFor("cancelled") { asked() == null }
+        tap(ConfirmLog()).let { late -> waitFor("nothing to confirm") { late.isCompleted } }
+        assertEquals(1, logs().size)
+
+        tap(AddLog()); waitFor("asked again") { asked() != null }
+        tap(SwitchPlayer()); waitFor("about someone else now") { asked() == null }
+        app.repository.setWidgetFor(null)
+
+        tap(AddLog()).let { ignored -> waitFor("asked a third time") { asked() != null }; Thread.sleep(6_200); waitFor("timed out") { ignored.isCompleted && asked() == null } }
+        assertEquals(1, logs().size)
+
+        tap(AddLog()); waitFor("asked a fourth time") { asked() != null }
+        tap(ConfirmLog()); tap(ConfirmLog())
+        waitFor("logged once") { logs().size == 2 && app.repository.widgetUndo.value != null }
+        assertEquals(listOf("me", "me"), logs().map { it.playerId })
     }
 }

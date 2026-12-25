@@ -14,6 +14,7 @@ import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reminders
+import com.sicmatik.app.domain.Repeats
 import com.sicmatik.app.ui.profile.ReportReason
 import java.time.Instant
 import java.time.ZoneId
@@ -31,7 +32,7 @@ object Notifications {
     private const val POKES = "pokes"
     private const val REPORTS = "reports"
     private const val ID = 1 // the tag tells notifications apart
-    private const val UNDO_MILLIS = 15_000L
+    private const val ANSWER_MILLIS = 15_000L
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -97,8 +98,24 @@ object Notifications {
         context, tag, channel = if (player.isPet) PETS else tag,
         title = context.getString(if (entry.type == LogType.Shit) R.string.did_shit else R.string.did_piss, player.name),
         text = "+" + context.resources.getQuantityString(R.plurals.points_short, entry.type.points, entry.type.points),
-        at = entry.at, silent = true, timeout = UNDO_MILLIS,
+        at = entry.at, silent = true, timeout = ANSWER_MILLIS,
         actions = listOf(context.getString(R.string.undo) to NotificationActions.undo(context, tag, entry.id)),
+    )
+
+    /** Also in its place, when that would repeat another log. Nothing is logged without an answer. */
+    fun askAgain(context: Context, tag: String, player: Player, earlier: Repeats.Earlier, loggedBy: String?) = post(
+        context, tag, channel = if (player.isPet) PETS else tag,
+        title = context.getString(R.string.repeat_title, context.resources.getQuantityString(R.plurals.minutes_long, earlier.minutes, earlier.minutes)),
+        text = when {
+            !player.isPet -> context.resources.getStringArray(if (earlier.log.type == LogType.Shit) R.array.repeat_shit else R.array.repeat_piss).random()
+            loggedBy == null -> context.getString(R.string.repeat_pet_you)
+            else -> context.getString(R.string.repeat_pet, loggedBy)
+        },
+        at = System.currentTimeMillis(), silent = true, timeout = ANSWER_MILLIS,
+        actions = listOf(
+            context.getString(R.string.log_it) to NotificationActions.log(context, tag, earlier.log.type, player.id, sure = true),
+            context.getString(R.string.cancel) to NotificationActions.cancel(context, tag),
+        ),
     )
 
     private fun logActions(context: Context, tag: String) = listOf(

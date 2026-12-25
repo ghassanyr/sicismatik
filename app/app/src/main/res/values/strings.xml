@@ -122,6 +122,8 @@
     <string name="widget_empty">The throne is empty</string>
     <string name="widget_tied">Tied</string>
     <string name="widget_switch">Logging for %s. Tap to switch</string>
+    <string name="widget_ask">Sure?</string>
+    <string name="widget_ask_log">Really? Log it</string>
     <string name="widget_undo">+%d · Undo</string>
     <string name="welcome_text">Who shits the most? Race your friends for the crown of the week.</string>
     <string name="continue_with_google">Continue with Google</string>
