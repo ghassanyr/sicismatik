@@ -7,8 +7,10 @@ import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.LogType.Piss
 import com.sicmatik.app.domain.LogType.Shit
 import com.sicmatik.app.domain.Player
+import com.sicmatik.app.domain.Reaction
 import com.sicmatik.app.domain.Scoring
 import com.sicmatik.app.domain.Weeks
+import com.sicmatik.app.domain.stars
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -104,6 +106,19 @@ class ScoringTest {
         assertFalse("settled", three.canDoubt(log(b, Shit, "2026-06-08T12:00:00Z"), now))
         assertFalse("just the two of you", crew(a, b, jc).canDoubt(log(b, Shit), now))
         assertFalse("the third one left", crew(a, b, c.copy(leftAt = 1)).canDoubt(log(b, Shit), now))
+    }
+
+    @Test fun `friends rate the place, and you don't rate your own`() {
+        val crew = Crew.of(Group("g", "", "Europe/Istanbul", ""), "a", listOf(a, b.copy(user = "ub"), jc).map { it.copy(group = "g") })!!
+        assertTrue(crew.canRate(log(b, Shit).copy(place = "Ofis")))
+        assertFalse("nowhere to rate", crew.canRate(log(b, Shit)))
+        assertFalse(crew.canRate(log(a, Shit).copy(place = "Ofis")))
+        assertFalse("a pet you logged for", crew.canRate(log(jc, Shit).copy(byId = "a", place = "Park")))
+        val blocking = crew.copy(blocked = setOf("ub"))
+        assertEquals("", blocking.shown(log(b, Shit).copy(place = "Ofis")).place)
+        fun reaction(stars: Int) = Reaction("$stars", "x", "p$stars", "", stars = stars)
+        assertEquals(4.5, listOf(reaction(4), reaction(5), reaction(0)).stars()!!, 0.0)
+        assertEquals(null, listOf(reaction(0)).stars())
     }
 
     @Test fun `someone you blocked has no face, but keeps their points`() {

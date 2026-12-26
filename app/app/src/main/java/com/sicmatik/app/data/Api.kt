@@ -371,6 +371,7 @@ private fun logEntry(json: JSONObject) = LogEntry(
     size = LogSize.of(json.optString("size")),
     durationSeconds = json.optInt("duration"),
     note = json.optString("note"),
+    place = json.optString("place"),
     doubted = json.optBoolean("doubted"),
     onServer = true,
     updated = json.optString("updated"),
@@ -380,7 +381,8 @@ private fun reaction(json: JSONObject) = Reaction(
     id = json.getString("id"),
     logId = json.getString("log"),
     playerId = json.getString("player"),
-    emoji = json.getString("emoji"),
+    emoji = json.optString("emoji"),
+    stars = json.optInt("stars"),
     deleted = json.optBoolean("deleted"),
     onServer = true,
     updated = json.optString("updated"),
@@ -390,7 +392,7 @@ private fun LogEntry.toJson(): JSONObject = JSONObject()
     .put("player", playerId).put("type", type.wire)
     .put("at", Instant.ofEpochMilli(at).toString())
     .put("deleted", deleted).put("rating", rating).put("size", size?.wire.orEmpty())
-    .put("duration", durationSeconds).put("note", note)
+    .put("duration", durationSeconds).put("note", note).put("place", place)
 
 private fun Reaction.toJson(): JSONObject = JSONObject()
-    .put("log", logId).put("player", playerId).put("emoji", emoji).put("deleted", deleted)
+    .put("log", logId).put("player", playerId).put("emoji", emoji).put("stars", stars).put("deleted", deleted)

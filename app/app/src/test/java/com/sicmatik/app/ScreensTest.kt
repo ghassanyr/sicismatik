@@ -211,6 +211,27 @@ class ScreensTest {
         Box(Modifier.padding(top = 24.dp)) { LogSheet(state, state.logs.first { it.id == "x3" }.copy(rating = 4), {}, {}, {}, {}) }
     }
 
+    private fun somewhere(place: String = "Ofis, 3. kat") = state.copy(
+        logs = state.logs.map { if (it.id in listOf("x1", "x3")) it.copy(place = place) else it },
+        reactions = mapOf(
+            "x1" to listOf(Reaction("r1", "x1", "a", "👑", stars = 4), Reaction("r2", "x1", "c", "", stars = 5)),
+            "x3" to listOf(Reaction("r3", "x3", "b", "😂", stars = 2), Reaction("r4", "x3", "c", "", stars = 3)),
+        ),
+    )
+    private fun sheet(state: AppState, id: String, onRate: (Int) -> Unit = {}): @Composable () -> Unit =
+        { Box(Modifier.padding(top = 24.dp)) { LogSheet(state, state.logs.first { it.id == id }, {}, {}, {}, {}, onRate) } }
+    @Test @Config(qualifiers = "tr-rTR-w393dp-h1300dp-xhdpi") fun myPlace() = shot("log-sheet-place", content = sheet(somewhere(), "x3"))
+    @Test @Config(qualifiers = "tr-rTR-w393dp-h1300dp-xhdpi") fun noPlaceYet() = shot("log-sheet-long", dark = true, content = sheet(state, "x3"))
+    @Test @Config(qualifiers = "tr-rTR-w393dp-h1500dp-xhdpi") fun homePlaces() = shot("home-places") { Pages(somewhere("Kadıköy'deki kafenin en arkadaki tuvaleti")) }
+    @Test fun friendsPlaceDark() = shot("log-sheet-friend-place-dark", dark = true, content = sheet(somewhere(), "x1"))
+    @Test @Config(qualifiers = "en-rUS-w360dp-h700dp-xhdpi") fun ratingAPlace() {
+        val given = mutableListOf<Int>()
+        shot("log-sheet-friend-place", content = sheet(somewhere(), "x1") { given += it })
+        compose.onNodeWithContentDescription("Rate the place: 5/5").performClick()
+        compose.onNodeWithContentDescription("Rate the place: 4/5").performClick()
+        assertEquals("the same again takes it away", listOf(5, 0), given)
+    }
+
     @Test fun friendsLogSheet() = shot("log-sheet-friend", dark = true) {
         Box(Modifier.padding(top = 24.dp)) { LogSheet(state, state.logs.first { it.id == "x1" }, {}, {}, {}, {}) }
     }

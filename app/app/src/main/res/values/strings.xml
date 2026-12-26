@@ -29,6 +29,9 @@
     <string name="rating">How was it?</string>
     <string name="size">Size</string>
     <string name="duration">Time spent</string>
+    <string name="place">Where?</string>
+    <string name="place_hint">Home, office, behind a bush…</string>
+    <string name="rate_place">Rate the place</string>
     <string name="note">Note</string>
     <string name="note_hint">Anything to add?</string>
     <string name="size_small">Small</string>
@@ -205,7 +208,7 @@
     <string name="close">Close</string>
     <string name="report">Report</string>
     <string name="report_title">Report %s</string>
-    <string name="report_note">Offensive note</string>
+    <string name="report_note">Offensive note or place</string>
     <string name="report_photo">Offensive photo</string>
     <string name="report_name">Offensive name</string>
     <string name="report_harassment">Bothers me</string>

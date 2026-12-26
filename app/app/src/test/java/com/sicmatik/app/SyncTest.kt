@@ -389,21 +389,28 @@ class SyncTest {
         }
     }
 
-    @Test fun `updating from version 2 keeps what wasn't sent yet`() {
+    @Test fun `updating from version 2 or 3 keeps what wasn't sent yet`() = listOf(2, 3).forEach { version ->
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
-        context.openOrCreateDatabase("two.db", 0, null).use { old ->
+        context.openOrCreateDatabase("v$version.db", 0, null).use { old ->
             old.execSQL("CREATE TABLE logs (id TEXT PRIMARY KEY, player TEXT NOT NULL, by TEXT NOT NULL, type TEXT NOT NULL, at INTEGER NOT NULL, deleted INTEGER NOT NULL, rating INTEGER NOT NULL, size TEXT NOT NULL, duration INTEGER NOT NULL, note TEXT NOT NULL, rev INTEGER NOT NULL, on_server INTEGER NOT NULL, updated TEXT NOT NULL, rejected INTEGER NOT NULL)")
             old.execSQL("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+            old.execSQL("CREATE TABLE reactions (id TEXT PRIMARY KEY, log TEXT NOT NULL, player TEXT NOT NULL, emoji TEXT NOT NULL, deleted INTEGER NOT NULL, rev INTEGER NOT NULL, on_server INTEGER NOT NULL, updated TEXT NOT NULL)")
             old.execSQL("INSERT INTO logs VALUES ('x', 'p', 'p', 'shit', 5, 0, 4, '', 0, 'mine', 1, 0, '', 0)")
+            old.execSQL("INSERT INTO reactions VALUES ('r', 'x', 'p', '🔥', 0, 1, 0, '')")
+            if (version == 3) old.execSQL("ALTER TABLE logs ADD COLUMN doubted INTEGER NOT NULL DEFAULT 0")
             old.execSQL("INSERT INTO kv VALUES ('me', 'p')")
-            old.version = 2
+            old.version = version
         }
-        LocalDb(context, "two.db").use {
+        LocalDb(context, "v$version.db").use {
             val log = it.logs().single()
             assertEquals(listOf("x", "mine", 1, false), listOf(log.id, log.note, log.rev, log.doubted))
             assertEquals("p", it["me"])
-            it.saveLogs(listOf(log.copy(doubted = true)))
-            assertTrue(it.logs().single().doubted)
+            assertEquals(listOf("🔥", 0, 1), it.reactions().single().let { r -> listOf(r.emoji, r.stars, r.rev) })
+            val changed = log.copy(doubted = true, place = "Ofis")
+            it.saveLogs(listOf(changed))
+            assertEquals(changed, it.logs().single())
+            it.saveReactions(listOf(it.reactions().single().copy(stars = 3)))
+            assertEquals(3, it.reactions().single().stars)
         }
     }
 
@@ -430,6 +437,26 @@ class SyncTest {
 
         c.repo.react(entry.id, null)
         a.repo.logs.first { it.getValue(entry.id).counts }
+    }
+
+    @Test fun `where it happened, and what a friend gives it`() = check {
+        val (a, b) = friends()
+        a.goLive(); a.repo.live.first { it }
+        val entry = a.repo.add(LogType.Shit, a.me)
+        a.repo.change(entry.id) { it.copy(place = "Ofis, 3. kat") }
+        a.repo.logs.first { it.getValue(entry.id).run { onServer && rev == 0 } }
+        b.repo.sync()
+        assertEquals("Ofis, 3. kat", b.repo.logs.value.getValue(entry.id).place)
+
+        suspend fun arrives(emoji: String, stars: Int, gone: Boolean = false) =
+            a.repo.reactions.first { r -> r.values.singleOrNull()?.let { it.deleted == gone && (gone || it.emoji == emoji && it.stars == stars) } == true }
+        b.repo.rate(entry.id, 4); arrives("", 4)
+        b.repo.react(entry.id, "🔥"); arrives("🔥", 4)
+        b.repo.react(entry.id, null); arrives("", 4)
+        b.repo.react(entry.id, "👑"); b.repo.rate(entry.id, 0); arrives("👑", 0)
+        b.repo.react(entry.id, null); arrives("", 0, gone = true)
+        b.repo.rate(entry.id, 2); arrives("", 2)
+        assertEquals("after a restart too", 2, a.reopened().reactions.value.values.single().stars)
     }
 
     // --- strangers -----------------------------------------------------------------

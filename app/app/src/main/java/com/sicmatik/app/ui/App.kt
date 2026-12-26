@@ -293,9 +293,10 @@ private fun OpenLog(
             repository.change(opened.id) { it.copy(deleted = true) }
         } else if (!sameDetails(draft, original)) {
             repository.change(opened.id) {
-                // There can be a note on it that isn't shown, from someone you blocked.
+                // There can be a note and a place on it that aren't shown, from someone you blocked.
                 val note = if (draft.note.trim() == original.note) it.note else draft.note.trim()
-                it.copy(at = draft.at, rating = draft.rating, size = draft.size, durationSeconds = draft.durationSeconds, note = note)
+                val place = if (draft.place.trim() == original.place) it.place else draft.place.trim()
+                it.copy(at = draft.at, rating = draft.rating, size = draft.size, durationSeconds = draft.durationSeconds, note = note, place = place)
             }
         }
     }
@@ -306,6 +307,7 @@ private fun OpenLog(
             onReact = { repository.react(opened.id, it) },
             onReport = { state.crew.find(opened.playerId)?.let { onReport(it, state.crew.shown(allLogs[opened.id] ?: opened)) } },
             onDelete = { deleted = true; close() },
+            onRate = { repository.rate(opened.id, it) },
         )
     }
 }
@@ -365,7 +367,8 @@ private fun AskForNotifications(repository: Repository) {
 }
 
 private fun sameDetails(a: LogEntry, b: LogEntry) =
-    a.at == b.at && a.rating == b.rating && a.size == b.size && a.durationSeconds == b.durationSeconds && a.note.trim() == b.note
+    a.at == b.at && a.rating == b.rating && a.size == b.size && a.durationSeconds == b.durationSeconds &&
+        a.note.trim() == b.note && a.place.trim() == b.place
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

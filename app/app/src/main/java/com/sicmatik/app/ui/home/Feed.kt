@@ -34,6 +34,8 @@ import com.sicmatik.app.ui.components.Avatar
 import com.sicmatik.app.ui.components.squishy
 import com.sicmatik.app.ui.theme.CardShape
 import com.sicmatik.app.ui.theme.palette
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -68,6 +70,13 @@ fun LogSize.label(): String = stringResource(
     },
 )
 
+/** "📍 Office ★ 4.5", with what friends think of it when they said so. */
+@Composable
+fun place(entry: LogEntry, stars: Double?): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return "📍 ${entry.place}" + stars?.let { " ★ " + DecimalFormat("0.#", DecimalFormatSymbols(locale)).format(it) }.orEmpty()
+}
+
 @Composable
 fun details(entry: LogEntry): String = listOfNotNull(
     entry.size?.label(),
@@ -85,6 +94,8 @@ fun FeedRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     mark: Repeats.Mark? = null,
+    /** What friends think of the place. */
+    stars: Double? = null,
 ) {
     Row(
         modifier
@@ -115,6 +126,7 @@ fun FeedRow(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val second = listOf(
+                if (entry.place.isEmpty()) "" else place(entry, stars),
                 details(entry),
                 if (loggedBy != null && loggedBy.id != player.id) stringResource(R.string.logged_by, loggedBy.name) else "",
             ).filter { it.isNotEmpty() }.joinToString(" · ")
