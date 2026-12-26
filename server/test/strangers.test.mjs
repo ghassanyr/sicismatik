@@ -150,7 +150,7 @@ test("you can only report who you play with, and for a reason", async () => {
 })
 
 test("with a pet, whoever wrote the note is behind it", async () => {
-  const note = (await log("bora", { player: people.jc, note: "via the dog", place: "behind the dog" })).data.id
+  const note = (await log("bora", { player: people.jc, note: "via the dog", place: "behind the dog", pin: { lon: 29, lat: 41 } })).data.id
   await report("ada", { player: people.jc, log: note, reason: "note" })
   await report("ada", { player: people.jc, reason: "name" })
   const about = (await items("admin", "reports")).filter((r) => r.player === people.jc)
@@ -167,7 +167,7 @@ test("we can leave it, or take it away", async () => {
   assert.equal((await items("ada", "players")).find((p) => p.id === people.bora).photo, "", photo)
   const note = await openReport("note", people.jc)
   await s.command("reports", note, "clear")
-  assert.ok(!(await items("ada", "logs")).some((l) => l.note === "via the dog" || l.place === "behind the dog"))
+  assert.ok(!(await items("ada", "logs")).some((l) => l.note === "via the dog" || l.place === "behind the dog" || l.pin.lat === 41))
   await s.command("reports", await openReport("name", people.jc), "clear")
   assert.equal((await items("ada", "players")).find((p) => p.id === people.jc).name, "")
   assert.match(await s.command("reports"), /nothing to look at/)
@@ -178,12 +178,13 @@ test("a closed account is out everywhere, and can't come back", async () => {
   await setPhoto("dora")
   await log("dora", { note: "bad" })
   await log("dora", { place: "bad" })
+  await log("dora", { pin: { lon: 28.5, lat: 0 } })
   await report("ada", { player: people.dora, reason: "harassment", text: "every day" })
   const seat = people.dora
   await s.command("reports", await openReport("harassment", seat), "ban")
   const left = (await items("ada", "players")).find((p) => p.id === seat)
   assert.deepEqual([left.name, left.photo, left.left_at !== ""], ["", "", true])
-  assert.ok(!(await items("ada", "logs")).some((l) => l.note === "bad" || l.place === "bad"))
+  assert.ok(!(await items("ada", "logs")).some((l) => l.note === "bad" || l.place === "bad" || l.pin.lon === 28.5))
   assert.notEqual((await api("POST", "collections/users/auth-refresh", { as: "dora" })).status, 200)
   assert.equal((await items("dora", "logs")).length, 0)
   const token = () => s.idToken({ sub: "google-dora" })
@@ -200,7 +201,7 @@ test("a closed account is out everywhere, and can't come back", async () => {
 test("you can take along everything about you, and nothing about anyone else", async () => {
   await s.signIn("eda"); await s.joinGroup("eda", "ada")
   await setPhoto("eda")
-  await log("eda", { note: "mine", rating: 4, place: "my place" })
+  await log("eda", { note: "mine", rating: 4, place: "my place", pin: { lon: 29, lat: 41 } })
   await log("eda", { player: people.jc, note: "for the dog" })
   await log("ada", { note: "not yours" })
   const theirs = (await log("ada")).data.id
@@ -214,7 +215,7 @@ test("you can take along everything about you, and nothing about anyone else", a
   assert.equal(d.account.google_account_number, "google-eda")
   assert.equal(d.profiles.length, 1)
   assert.deepEqual(Buffer.from(d.profiles[0].photo.split(",")[1], "base64"), PNG)
-  assert.deepEqual(d.logs.map((l) => [l.note, l.rating, l.place]), [["mine", 4, "my place"]])
+  assert.deepEqual(d.logs.map((l) => [l.note, l.rating, l.place, l.pin]), [["mine", 4, "my place", { lon: 29, lat: 41 }]])
   assert.equal(d.reactions[0].stars, 3)
   assert.match(d.logs[0].at, /^\d{4}-\d\d-\d\d /)
   assert.deepEqual(d.logs_for_pets.map((l) => l.note), ["for the dog"])

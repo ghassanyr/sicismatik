@@ -66,6 +66,19 @@ test("details are optional but validated", async () => {
   assert.equal((await log("Şükrü", { rating: 0, size: "", duration: 0, note: "" })).status, 200)
 })
 
+test("a log can have a pin on the map", async () => {
+  const none = { lon: 0, lat: 0 }
+  const pin = { lon: 29.02541, lat: 40.99012 }
+  assert.deepEqual((await log()).data.pin, none)
+  const { id, ...made } = (await log("Şükrü", { pin })).data
+  assert.deepEqual(made.pin, pin)
+  const change = async (body) => (await api("PATCH", `${logs}/${id}`, { as: "Şükrü", body })).data.pin
+  assert.deepEqual(await change({ note: "x", place: "Ofis" }), pin, "an older app doesn't know about it")
+  assert.deepEqual(await change({ pin: { lon: -0.1276, lat: 51.5072 } }), { lon: -0.1276, lat: 51.5072 })
+  assert.deepEqual(await change({ pin: none }), none)
+  for (const wrong of [{ lon: 181, lat: 1 }, { lon: 1, lat: -91 }]) assert.equal((await log("Şükrü", { pin: wrong })).status, 400, JSON.stringify(wrong))
+})
+
 test("retrying the same log ID does not create a duplicate", async () => {
   const id = newId()
   assert.equal((await log("Şükrü", { id })).status, 200)

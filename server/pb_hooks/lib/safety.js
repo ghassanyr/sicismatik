@@ -62,15 +62,18 @@ const blockersOf = (blocked) => (blocked ? $app.findRecordsByFilter("blocks", "b
 
 const openReports = () => $app.findRecordsByFilter("reports", "closed = ''", "created")
 
+/** Everything that someone wrote or pointed at in a log. */
+function silence(app, log) {
+  log.set("note", "")
+  log.set("place", "")
+  log.set("pin", { lon: 0, lat: 0 })
+  app.save(log)
+}
+
 /** Takes away what was reported. */
 function clear(app, report) {
   const reason = report.getString("reason")
-  if (reason === "note") {
-    const log = app.findRecordById("logs", report.getString("log"))
-    log.set("note", "")
-    log.set("place", "")
-    return app.save(log)
-  }
+  if (reason === "note") return silence(app, app.findRecordById("logs", report.getString("log")))
   if (reason !== "photo" && reason !== "name") throw new Error(`there is nothing to clear for "${reason}"`)
   const player = app.findRecordById("players", report.getString("player"))
   player.set(reason, reason === "photo" ? null : "")
@@ -81,11 +84,8 @@ function clear(app, report) {
 function ban(app, report) {
   const id = report.getString("user")
   if (!id) throw new Error("nobody in particular is behind this one")
-  for (const log of app.findRecordsByFilter("logs", "(note != '' || place != '') && (player.user = {:id} || by.user = {:id})", "", 0, 0, { id })) {
-    log.set("note", "")
-    log.set("place", "")
-    app.save(log)
-  }
+  const said = "(note != '' || place != '' || pin.lat != 0 || pin.lon != 0)"
+  for (const log of app.findRecordsByFilter("logs", `${said} && (player.user = {:id} || by.user = {:id})`, "", 0, 0, { id })) silence(app, log)
   require(`${__hooks}/lib/groups.js`).leave(app, id)
   for (const seat of app.findRecordsByFilter("players", "user = {:id}", "", 0, 0, { id })) {
     seat.set("name", "")
