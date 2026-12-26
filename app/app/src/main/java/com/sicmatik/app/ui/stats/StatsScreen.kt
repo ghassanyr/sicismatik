@@ -57,7 +57,7 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 
 @Composable
-fun StatsScreen(state: AppState, contentPadding: PaddingValues) {
+fun StatsScreen(state: AppState, contentPadding: PaddingValues, onMap: () -> Unit = {}) {
     var chosen by rememberSaveable { mutableStateOf(state.me) }
     val player = state.crew.members.find { it.id == chosen } ?: state.crew.self
     val minute = state.now / 60_000
@@ -86,6 +86,10 @@ fun StatsScreen(state: AppState, contentPadding: PaddingValues) {
             Total(stats.shits, R.drawable.ic_poop, stringResource(R.string.shits), Modifier.weight(1f))
             Total(stats.pisses, R.drawable.ic_drop, stringResource(R.string.pisses), Modifier.weight(1f))
             Total(stats.points, R.drawable.ic_crown, stringResource(R.string.points), Modifier.weight(1f))
+        }
+        Pill(onMap, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Image(painterResource(R.drawable.ic_pin), null, Modifier.size(20.dp, 24.dp))
+            Text(stringResource(R.string.places_map))
         }
         Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             val locale = LocalConfiguration.current.locales[0]

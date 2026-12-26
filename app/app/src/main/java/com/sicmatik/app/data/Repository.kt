@@ -215,6 +215,9 @@ class Repository(
         (db["did_$what"] == null).also { if (it) db["did_$what"] = "1" }
     }
 
+    /** Whether [firstTime] was called for this. */
+    suspend fun did(what: String): Boolean = withContext(disk) { db["did_$what"] != null }
+
     /** What logging this now would repeat, so it can be asked first. */
     fun earlier(type: LogType, player: Player): Repeats.Earlier? = Repeats.before(_logs.value.values, player, type, now())
 

@@ -22,6 +22,7 @@ import com.sicmatik.app.ui.components.TaskError
 import com.sicmatik.app.ui.components.TextArea
 import com.sicmatik.app.ui.components.rememberHaptics
 import com.sicmatik.app.ui.components.rememberTask
+import com.sicmatik.app.ui.home.place
 import com.sicmatik.app.ui.theme.palette
 
 private const val TEXT_LIMIT = 500
@@ -69,7 +70,7 @@ fun ReportSheet(player: Player, entry: LogEntry?, onSend: suspend (ReportReason,
             return@SheetColumn
         }
         Text(stringResource(R.string.report_title, name), style = MaterialTheme.typography.headlineMedium, color = palette.text, textAlign = TextAlign.Center)
-        if (entry != null) Card(Modifier.fillMaxWidth()) { Text(listOf(entry.place, entry.note).filter { it.isNotEmpty() }.joinToString("\n"), style = MaterialTheme.typography.bodyLarge, color = palette.text) }
+        if (entry != null) Card(Modifier.fillMaxWidth()) { Text(listOfNotNull(if (entry.hasPlace) place(entry, null) else null, entry.note.ifEmpty { null }).joinToString("\n"), style = MaterialTheme.typography.bodyLarge, color = palette.text) }
         for (option in ReportReason.about(player, entry)) {
             Pill({ haptics.tick(); reason = option }, Modifier.fillMaxWidth(), selected = reason == option) { Text(stringResource(option.label), textAlign = TextAlign.Center) }
         }

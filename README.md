@@ -5,7 +5,7 @@ An Android app where friends log their bathroom visits and compete for the weekl
 - A shit is worth **3 points**, a piss **1**. The week starts on Monday, on the group's own clock.
 - Each week has a winner, plus a crown for the most of each kind.
 - Groups are private and joined by invite: up to 8 members, people and pets together. Everyone can log for the pets.
-- A log can say where it happened, and friends rate the place with 1 to 5 stars.
+- A log can say where it happened, in words and with a pin on the map. Friends rate the place with 1 to 5 stars, and one map shows all of the group's places.
 - Against made-up logs: the app asks before logging the same thing twice within 5 minutes, and marks it if you do. Friends can call bullshit on a log, and it gets no points when most of them agree. There is also a daily limit: 10 shits, and 20 pisses (50 for pets).
 - Works offline. Logs are saved on the phone and sent later.
 - Live updates, reactions, pokes, notifications and reminders.

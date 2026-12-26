@@ -73,9 +73,18 @@ fun LogSize.label(): String = stringResource(
 /** "📍 Office ★ 4.5", with what friends think of it when they said so. */
 @Composable
 fun place(entry: LogEntry, stars: Double?): String {
-    val locale = LocalConfiguration.current.locales[0]
-    return "📍 ${entry.place}" + stars?.let { " ★ " + DecimalFormat("0.#", DecimalFormatSymbols(locale)).format(it) }.orEmpty()
+    val given = stars?.let { " " + average(it) }.orEmpty()
+    return "📍 ${named(entry.place)}$given"
 }
+
+/** A place can be only a pin, without a name. */
+@Composable
+fun named(place: String): String = place.ifEmpty { stringResource(R.string.on_the_map) }
+
+/** "★ 4.5" */
+@Composable
+fun average(stars: Double): String =
+    "★ " + DecimalFormat("0.#", DecimalFormatSymbols(LocalConfiguration.current.locales[0])).format(stars)
 
 @Composable
 fun details(entry: LogEntry): String = listOfNotNull(
@@ -126,7 +135,7 @@ fun FeedRow(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val second = listOf(
-                if (entry.place.isEmpty()) "" else place(entry, stars),
+                if (entry.hasPlace) place(entry, stars) else "",
                 details(entry),
                 if (loggedBy != null && loggedBy.id != player.id) stringResource(R.string.logged_by, loggedBy.name) else "",
             ).filter { it.isNotEmpty() }.joinToString(" · ")

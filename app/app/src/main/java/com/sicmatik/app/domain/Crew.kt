@@ -27,7 +27,7 @@ data class Crew(
     private val silenced = players.filter(::isBlocked).mapTo(HashSet()) { it.id }
 
     /** What you get to see of a log. */
-    fun shown(log: LogEntry) = if (log.playerId in silenced || log.byId in silenced) log.copy(note = "", place = "") else log
+    fun shown(log: LogEntry) = if (log.playerId in silenced || log.byId in silenced) log.copy(note = "", place = "", pin = null) else log
 
     fun shown(reactions: List<Reaction>) = reactions.filter { it.playerId !in silenced }
 
@@ -38,7 +38,7 @@ data class Crew(
         log.byId != me && !log.rejected && now - log.at < DOUBT_WITHIN && people.count { it.id != log.byId } >= LEAST_DOUBTS
 
     /** Whether you can give the place stars. Not when you logged it yourself. */
-    fun canRate(log: LogEntry) = log.place.isNotEmpty() && log.byId != me
+    fun canRate(log: LogEntry) = log.hasPlace && log.byId != me
 
     /** Everything you logged, whichever group you were in. */
     fun mine(logs: Collection<LogEntry>) = logs.filter { it.playerId in seats }

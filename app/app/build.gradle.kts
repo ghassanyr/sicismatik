@@ -33,8 +33,8 @@ android {
         applicationId = "com.sicismatik.app" // as registered in Firebase
         minSdk = 28
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.2.0"
+        versionCode = 11
+        versionName = "1.3.0"
         val domain = "sicismatik.route07.com"
         buildConfigField("String", "SERVER", "\"https://$domain\"")
         buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${googleClientId()}\"")

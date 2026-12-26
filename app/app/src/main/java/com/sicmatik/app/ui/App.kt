@@ -63,6 +63,7 @@ import com.sicmatik.app.data.GoogleIdentity
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.domain.Crew
 import com.sicmatik.app.domain.LogEntry
+import com.sicmatik.app.domain.Pin
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reaction
 import com.sicmatik.app.ui.components.Effects
@@ -77,6 +78,10 @@ import com.sicmatik.app.ui.group.GroupSettingsSheet
 import com.sicmatik.app.ui.group.JoinSheet
 import com.sicmatik.app.ui.home.HomeScreen
 import com.sicmatik.app.ui.home.LogSheet
+import com.sicmatik.app.ui.map.LocalTiles
+import com.sicmatik.app.ui.map.PinPicker
+import com.sicmatik.app.ui.map.PinWarning
+import com.sicmatik.app.ui.map.PlacesMap
 import com.sicmatik.app.ui.profile.AccountSettings
 import com.sicmatik.app.ui.profile.FriendSheet
 import com.sicmatik.app.ui.profile.PhoneSettings
@@ -112,6 +117,9 @@ data class AppState(
 ) {
     val me get() = crew.me
 
+    /** What you logged yourself, also for a pet. */
+    val byMe by lazy { (mine + logs.filter { it.byId == me }).distinctBy { it.id } }
+
     companion object {
         fun of(crew: Crew, logs: Collection<LogEntry>, reactions: Map<String, List<Reaction>>, live: Boolean, now: Long): AppState {
             val here = crew.everyone.mapTo(HashSet()) { it.id }
@@ -130,7 +138,7 @@ fun App(app: SicmatikApp) {
     val crew by repository.crew.collectAsStateWithLifecycle()
     if (!ready) return
     val known = crew
-    CompositionLocalProvider(LocalPhotos provides app.photos) {
+    CompositionLocalProvider(LocalPhotos provides app.photos, LocalTiles provides app.tiles) {
         when {
             !signedIn || known == null -> Welcome(app, signedIn, wasHere = known != null)
             !agreed -> NewTerms(repository)
@@ -218,6 +226,7 @@ private fun Game(app: SicmatikApp, crew: Crew) {
         AppState.of(crew, allLogs.values, reactions, live, maxOf(now, newest))
     }
     var open by remember { mutableStateOf<Open?>(null) }
+    var map by remember { mutableStateOf<OpenMap?>(null) }
     val invite by app.invite.collectAsStateWithLifecycle()
     LaunchedEffect(invite) {
         invite?.let { open = Open.Join(it) }
@@ -251,12 +260,15 @@ private fun Game(app: SicmatikApp, crew: Crew) {
                 contentPadding = padding,
             )
         },
+        onMap = { map = OpenMap(null) },
     )
 
     fun closed() { open = null }
     when (val opened = open) {
         null -> Unit
-        is Open.Log -> OpenLog(repository, state, allLogs, opened.entry, onReport = { player, entry -> open = Open.Report(player, entry) }, ::closed)
+        is Open.Log -> key(opened.entry.id) {
+            OpenLog(repository, state, allLogs, opened.entry, onReport = { player, entry -> open = Open.Report(player, entry) }, onMap = { map = OpenMap(it) }, ::closed)
+        }
         is Open.Who -> Sheet(::closed) { close ->
             val player = crew.find(opened.player.id) ?: opened.player
             OpenPlayer(repository, crew, player, onReport = { open = Open.Report(player) }, close)
@@ -278,12 +290,21 @@ private fun Game(app: SicmatikApp, crew: Crew) {
         Open.GroupSettings -> Sheet(::closed) { close -> GroupSettingsSheet(crew.group, state.now, repository::updateGroup, close) }
         is Open.Join -> key(opened.code) { Sheet(::closed) { close -> JoinSheet(crew, opened.code, repository::join, close) } }
     }
+    // After the sheets, so it comes on top of them.
+    map?.let { (at) -> PlacesMap(state, at, onOpenLog = { map = null; open = Open.Log(it) }, onClose = { map = null }) }
 }
+
+/** The map of all places, opened on the one that has [at]. */
+private data class OpenMap(val at: Pin?)
 
 @Composable
 private fun OpenLog(
-    repository: Repository, state: AppState, allLogs: Map<String, LogEntry>, opened: LogEntry, onReport: (Player, LogEntry) -> Unit, onClosed: () -> Unit,
+    repository: Repository, state: AppState, allLogs: Map<String, LogEntry>, opened: LogEntry,
+    onReport: (Player, LogEntry) -> Unit, onMap: (Pin?) -> Unit, onClosed: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    var warning by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
     // Edited as a draft and saved once, when the sheet closes.
     var draft by remember(opened.id) { mutableStateOf(state.crew.shown(allLogs[opened.id] ?: opened)) }
     var deleted by remember(opened.id) { mutableStateOf(false) }
@@ -292,12 +313,7 @@ private fun OpenLog(
         if (deleted) {
             repository.change(opened.id) { it.copy(deleted = true) }
         } else if (!sameDetails(draft, original)) {
-            repository.change(opened.id) {
-                // There can be a note and a place on it that aren't shown, from someone you blocked.
-                val note = if (draft.note.trim() == original.note) it.note else draft.note.trim()
-                val place = if (draft.place.trim() == original.place) it.place else draft.place.trim()
-                it.copy(at = draft.at, rating = draft.rating, size = draft.size, durationSeconds = draft.durationSeconds, note = note, place = place)
-            }
+            repository.change(opened.id) { it.edited(original, draft) }
         }
     }
     Sheet(onClosed = { save(); onClosed() }) { close ->
@@ -308,8 +324,19 @@ private fun OpenLog(
             onReport = { state.crew.find(opened.playerId)?.let { onReport(it, state.crew.shown(allLogs[opened.id] ?: opened)) } },
             onDelete = { deleted = true; close() },
             onRate = { repository.rate(opened.id, it) },
+            onPin = { scope.launch { if (repository.did(FIRST_PIN)) picking = true else warning = true } },
+            onMap = { onMap(draft.pin) },
         )
     }
+    if (warning) PinWarning(
+        onGo = { warning = false; picking = true; scope.launch { repository.firstTime(FIRST_PIN) } },
+        onCancel = { warning = false },
+    )
+    if (picking) PinPicker(
+        draft.pin, near = state.byMe.filter { it.pin != null }.maxByOrNull { it.at }?.pin,
+        onPut = { draft = draft.copy(pin = it); picking = false },
+        onClose = { picking = false },
+    )
 }
 
 @Composable
@@ -368,7 +395,9 @@ private fun AskForNotifications(repository: Repository) {
 
 private fun sameDetails(a: LogEntry, b: LogEntry) =
     a.at == b.at && a.rating == b.rating && a.size == b.size && a.durationSeconds == b.durationSeconds &&
-        a.note.trim() == b.note && a.place.trim() == b.place
+        a.note.trim() == b.note && a.place.trim() == b.place && a.pin == b.pin
+
+private const val FIRST_PIN = "pin"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -391,6 +420,7 @@ fun Main(
     state: AppState,
     home: @Composable (PaddingValues, toGroup: () -> Unit) -> Unit,
     group: @Composable (PaddingValues) -> Unit,
+    onMap: () -> Unit = {},
     pager: PagerState = rememberPagerState { TABS },
 ) {
     val scope = rememberCoroutineScope()
@@ -404,7 +434,7 @@ fun Main(
             HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { page ->
                 when (page) {
                     0 -> home(padding) { scope.launch { pager.animateScrollToPage(TABS - 1, animationSpec = Motion.glide()) } }
-                    1 -> StatsScreen(state, padding)
+                    1 -> StatsScreen(state, padding, onMap)
                     2 -> CrownsScreen(state, padding)
                     else -> group(padding)
                 }

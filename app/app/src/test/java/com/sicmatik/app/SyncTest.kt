@@ -9,6 +9,7 @@ import com.sicmatik.app.data.PushPrefs
 import com.sicmatik.app.data.Repository
 import com.sicmatik.app.domain.Crew
 import com.sicmatik.app.domain.LogType
+import com.sicmatik.app.domain.Pin
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.profile.ReportReason
@@ -389,7 +390,7 @@ class SyncTest {
         }
     }
 
-    @Test fun `updating from version 2 or 3 keeps what wasn't sent yet`() = listOf(2, 3).forEach { version ->
+    @Test fun `updating from version 2, 3 or 4 keeps what wasn't sent yet`() = listOf(2, 3, 4).forEach { version ->
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         context.openOrCreateDatabase("v$version.db", 0, null).use { old ->
             old.execSQL("CREATE TABLE logs (id TEXT PRIMARY KEY, player TEXT NOT NULL, by TEXT NOT NULL, type TEXT NOT NULL, at INTEGER NOT NULL, deleted INTEGER NOT NULL, rating INTEGER NOT NULL, size TEXT NOT NULL, duration INTEGER NOT NULL, note TEXT NOT NULL, rev INTEGER NOT NULL, on_server INTEGER NOT NULL, updated TEXT NOT NULL, rejected INTEGER NOT NULL)")
@@ -397,7 +398,11 @@ class SyncTest {
             old.execSQL("CREATE TABLE reactions (id TEXT PRIMARY KEY, log TEXT NOT NULL, player TEXT NOT NULL, emoji TEXT NOT NULL, deleted INTEGER NOT NULL, rev INTEGER NOT NULL, on_server INTEGER NOT NULL, updated TEXT NOT NULL)")
             old.execSQL("INSERT INTO logs VALUES ('x', 'p', 'p', 'shit', 5, 0, 4, '', 0, 'mine', 1, 0, '', 0)")
             old.execSQL("INSERT INTO reactions VALUES ('r', 'x', 'p', '🔥', 0, 1, 0, '')")
-            if (version == 3) old.execSQL("ALTER TABLE logs ADD COLUMN doubted INTEGER NOT NULL DEFAULT 0")
+            if (version >= 3) old.execSQL("ALTER TABLE logs ADD COLUMN doubted INTEGER NOT NULL DEFAULT 0")
+            if (version >= 4) {
+                old.execSQL("ALTER TABLE logs ADD COLUMN place TEXT NOT NULL DEFAULT ''")
+                old.execSQL("ALTER TABLE reactions ADD COLUMN stars INTEGER NOT NULL DEFAULT 0")
+            }
             old.execSQL("INSERT INTO kv VALUES ('me', 'p')")
             old.version = version
         }
@@ -406,9 +411,12 @@ class SyncTest {
             assertEquals(listOf("x", "mine", 1, false), listOf(log.id, log.note, log.rev, log.doubted))
             assertEquals("p", it["me"])
             assertEquals(listOf("🔥", 0, 1), it.reactions().single().let { r -> listOf(r.emoji, r.stars, r.rev) })
-            val changed = log.copy(doubted = true, place = "Ofis")
+            assertNull(log.pin)
+            val changed = log.copy(doubted = true, place = "Ofis", pin = Pin(41.02, -0.00001))
             it.saveLogs(listOf(changed))
             assertEquals(changed, it.logs().single())
+            it.saveLogs(listOf(changed.copy(pin = null)))
+            assertNull(it.logs().single().pin)
             it.saveReactions(listOf(it.reactions().single().copy(stars = 3)))
             assertEquals(3, it.reactions().single().stars)
         }
@@ -447,6 +455,16 @@ class SyncTest {
         a.repo.logs.first { it.getValue(entry.id).run { onServer && rev == 0 } }
         b.repo.sync()
         assertEquals("Ofis, 3. kat", b.repo.logs.value.getValue(entry.id).place)
+
+        val pin = Pin(40.99012, 29.02541)
+        suspend fun pinned(to: Pin?) {
+            a.repo.change(entry.id) { it.copy(pin = to) }
+            a.repo.logs.first { it.getValue(entry.id).rev == 0 }
+            b.repo.sync()
+            assertEquals(listOf(to, to), listOf(a, b).map { it.repo.logs.value.getValue(entry.id).pin })
+        }
+        pinned(pin); pinned(null); pinned(pin)
+        assertEquals("after a restart too", pin, b.reopened().logs.value.getValue(entry.id).pin)
 
         suspend fun arrives(emoji: String, stars: Int, gone: Boolean = false) =
             a.repo.reactions.first { r -> r.values.singleOrNull()?.let { it.deleted == gone && (gone || it.emoji == emoji && it.stars == stars) } == true }

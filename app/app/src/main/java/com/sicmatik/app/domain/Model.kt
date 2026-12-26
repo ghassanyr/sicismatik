@@ -88,6 +88,8 @@ data class LogEntry(
     val note: String = "",
     /** Where it happened, in your own words. */
     val place: String = "",
+    /** And exactly where, on the map. */
+    val pin: Pin? = null,
     override val rev: Int = 0,
     override val onServer: Boolean = false,
     override val updated: String = "",
@@ -98,7 +100,18 @@ data class LogEntry(
 ) : Syncable {
     /** Worth points. */
     val counts get() = !deleted && !rejected && !doubted
-    val hasDetails get() = rating > 0 || size != null || durationSeconds > 0 || place.isNotEmpty() || note.isNotEmpty()
+    val hasPlace get() = place.isNotEmpty() || pin != null
+
+    /**
+     * With what was changed from [shown] to [draft]. The rest stays as it is, because there can be a note and a place
+     * on it that you don't get to see, from someone you blocked.
+     */
+    fun edited(shown: LogEntry, draft: LogEntry) = copy(
+        at = draft.at, rating = draft.rating, size = draft.size, durationSeconds = draft.durationSeconds,
+        note = if (draft.note.trim() == shown.note) note else draft.note.trim(),
+        place = if (draft.place.trim() == shown.place) place else draft.place.trim(),
+        pin = if (draft.pin == shown.pin) pin else draft.pin,
+    )
 }
 
 /** What one player thinks of one log. */

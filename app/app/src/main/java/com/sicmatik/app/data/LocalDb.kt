@@ -9,11 +9,12 @@ import com.sicmatik.app.domain.Group
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
+import com.sicmatik.app.domain.Pin
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reaction
 
 /** The phone's own copy of everything, so the app opens instantly and works offline. */
-class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelper(context, name, null, 4) {
+class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelper(context, name, null, 5) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.enableWriteAheadLogging()
@@ -25,7 +26,7 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
                at INTEGER NOT NULL, deleted INTEGER NOT NULL, rating INTEGER NOT NULL, size TEXT NOT NULL,
                duration INTEGER NOT NULL, note TEXT NOT NULL, rev INTEGER NOT NULL, on_server INTEGER NOT NULL,
                updated TEXT NOT NULL, rejected INTEGER NOT NULL, doubted INTEGER NOT NULL DEFAULT 0,
-               place TEXT NOT NULL DEFAULT '')""",
+               place TEXT NOT NULL DEFAULT '', lat REAL, lon REAL)""",
         )
         db.execSQL(
             """CREATE TABLE reactions (id TEXT PRIMARY KEY, log TEXT NOT NULL, player TEXT NOT NULL,
@@ -50,8 +51,12 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
         }
         // Everything else stays, because there can be logs that weren't sent yet.
         if (oldVersion < 3) db.execSQL("ALTER TABLE logs ADD COLUMN doubted INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE logs ADD COLUMN place TEXT NOT NULL DEFAULT ''")
-        db.execSQL("ALTER TABLE reactions ADD COLUMN stars INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE logs ADD COLUMN place TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE reactions ADD COLUMN stars INTEGER NOT NULL DEFAULT 0")
+        }
+        db.execSQL("ALTER TABLE logs ADD COLUMN lat REAL")
+        db.execSQL("ALTER TABLE logs ADD COLUMN lon REAL")
     }
 
     /** Someone else's phone from here on. */
@@ -62,7 +67,8 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
             id = text("id"), playerId = text("player"), byId = text("by"), type = LogType.of(text("type")),
             at = long("at"), deleted = flag("deleted"), rating = int("rating"), size = LogSize.of(text("size")),
             durationSeconds = int("duration"), note = text("note"), rev = int("rev"),
-            onServer = flag("on_server"), updated = text("updated"), rejected = flag("rejected"), doubted = flag("doubted"), place = text("place"),
+            onServer = flag("on_server"), updated = text("updated"), rejected = flag("rejected"), doubted = flag("doubted"),
+            place = text("place"), pin = number("lat")?.let { lat -> number("lon")?.let { Pin(lat, it) } },
         )
     }
 
@@ -87,7 +93,8 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
         put("id", it.id); put("player", it.playerId); put("by", it.byId); put("type", it.type.wire)
         put("at", it.at); put("deleted", it.deleted); put("rating", it.rating); put("size", it.size?.wire.orEmpty())
         put("duration", it.durationSeconds); put("note", it.note); put("rev", it.rev)
-        put("on_server", it.onServer); put("updated", it.updated); put("rejected", it.rejected); put("doubted", it.doubted); put("place", it.place)
+        put("on_server", it.onServer); put("updated", it.updated); put("rejected", it.rejected); put("doubted", it.doubted)
+        put("place", it.place); put("lat", it.pin?.lat); put("lon", it.pin?.lon)
     }
 
     fun saveReactions(entries: Collection<Reaction>) = save("reactions", entries) {
@@ -152,4 +159,5 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
 private fun Cursor.text(name: String): String = getString(getColumnIndexOrThrow(name))
 private fun Cursor.int(name: String): Int = getInt(getColumnIndexOrThrow(name))
 private fun Cursor.long(name: String): Long = getLong(getColumnIndexOrThrow(name))
+private fun Cursor.number(name: String): Double? = getColumnIndexOrThrow(name).let { if (isNull(it)) null else getDouble(it) }
 private fun Cursor.flag(name: String): Boolean = int(name) != 0

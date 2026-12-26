@@ -13,6 +13,8 @@ import com.sicmatik.app.data.Google
 import com.sicmatik.app.data.GoogleSignIn
 import com.sicmatik.app.push.Notifications
 import com.sicmatik.app.ui.components.PhotoStore
+import com.sicmatik.app.ui.map.OpenStreetMap
+import com.sicmatik.app.ui.map.Tiles
 import com.sicmatik.app.widget.keepWidgetFresh
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,10 +31,13 @@ open class SicmatikApp : Application(), Configuration.Provider {
             loadToken = { settings.getString("token", null) },
             saveToken = { settings.edit().putString("token", it).apply() },
         )
-        Repository(LocalDb(this), api, scope, scheduleSync = { SyncWorker.schedule(this) }, onWipe = { photos.clear() })
+        Repository(LocalDb(this), api, scope, scheduleSync = { SyncWorker.schedule(this) }, onWipe = { photos.clear(); tiles.clear() })
     }
 
     val photos by lazy { PhotoStore(this, repository) }
+
+    /** Tests draw their own map. */
+    open val tiles by lazy { Tiles(OpenStreetMap(this)) }
 
     /** From an invite link, until it is used or put aside. */
     val invite = MutableStateFlow<String?>(null)

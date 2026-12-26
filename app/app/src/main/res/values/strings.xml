@@ -32,6 +32,24 @@
     <string name="place">Where?</string>
     <string name="place_hint">Home, office, behind a bush…</string>
     <string name="rate_place">Rate the place</string>
+    <string name="on_the_map">On the map</string>
+    <string name="put_on_map">Put it on the map</string>
+    <string name="change_pin">Change the place on the map</string>
+    <string name="pin_title">Where was it?</string>
+    <string name="pin_hint">Move the map until the pin is in the right spot.</string>
+    <string name="where_i_am">Where I am</string>
+    <string name="looking">Looking for you…</string>
+    <string name="put_here">Put it here</string>
+    <string name="remove_pin">Remove pin</string>
+    <string name="location_denied">The app may not see where you are. Allow it in the phone\'s settings, or move the map yourself.</string>
+    <string name="location_off">Location is turned off on this phone. Turn it on, or move the map yourself.</string>
+    <string name="location_unknown">Couldn\'t find you. Try again, or move the map yourself.</string>
+    <string name="pin_warning_title">Your friends will see this</string>
+    <string name="pin_warning">Everyone in your group will see exactly where this is. At home, that is your address.</string>
+    <string name="go_on">Go on</string>
+    <string name="places_map">Map of our places</string>
+    <string name="places_empty">No places yet. Open one of your logs and put it on the map.</string>
+    <string name="map_credit" translatable="false">© OpenStreetMap contributors</string>
     <string name="note">Note</string>
     <string name="note_hint">Anything to add?</string>
     <string name="size_small">Small</string>
@@ -242,6 +260,10 @@
         <item>Are you sure? You\'re lying over piss. For one point.</item>
         <item>That\'s not a bladder, that\'s a leaking tap.</item>
     </string-array>
+    <plurals name="visits">
+        <item quantity="one">%d visit</item>
+        <item quantity="other">%d visits</item>
+    </plurals>
     <plurals name="days_left">
         <item quantity="one">%d day left</item>
         <item quantity="other">%d days left</item>

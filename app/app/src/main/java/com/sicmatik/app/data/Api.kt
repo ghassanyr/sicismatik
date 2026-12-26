@@ -4,6 +4,7 @@ import com.sicmatik.app.domain.Group
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
+import com.sicmatik.app.domain.Pin
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reaction
 import java.io.IOException
@@ -360,6 +361,9 @@ private fun player(json: JSONObject) = Player(
     walks = json.optBoolean("walks"),
 )
 
+/** The server has no other way to say that there is none. */
+private val NO_PIN = Pin(0.0, 0.0)
+
 private fun logEntry(json: JSONObject) = LogEntry(
     id = json.getString("id"),
     playerId = json.getString("player"),
@@ -372,6 +376,7 @@ private fun logEntry(json: JSONObject) = LogEntry(
     durationSeconds = json.optInt("duration"),
     note = json.optString("note"),
     place = json.optString("place"),
+    pin = json.optJSONObject("pin")?.let { Pin(it.getDouble("lat"), it.getDouble("lon")) }?.takeIf { it != NO_PIN },
     doubted = json.optBoolean("doubted"),
     onServer = true,
     updated = json.optString("updated"),
@@ -393,6 +398,7 @@ private fun LogEntry.toJson(): JSONObject = JSONObject()
     .put("at", Instant.ofEpochMilli(at).toString())
     .put("deleted", deleted).put("rating", rating).put("size", size?.wire.orEmpty())
     .put("duration", durationSeconds).put("note", note).put("place", place)
+    .put("pin", (pin ?: NO_PIN).let { JSONObject().put("lat", it.lat).put("lon", it.lon) })
 
 private fun Reaction.toJson(): JSONObject = JSONObject()
     .put("log", logId).put("player", playerId).put("emoji", emoji).put("stars", stars).put("deleted", deleted)

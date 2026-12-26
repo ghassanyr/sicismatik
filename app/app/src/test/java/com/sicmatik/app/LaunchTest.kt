@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -19,6 +20,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.sicmatik.app.data.Api
 import com.sicmatik.app.data.Google
 import com.sicmatik.app.data.GoogleIdentity
+import com.sicmatik.app.ui.map.Tiles
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -35,6 +37,8 @@ class LaunchTestApp : SicmatikApp() {
         Api(server.url, Api.client(), loadToken, saveToken)
 
     override val google = Google { GoogleIdentity(server.idToken("sukru"), "Şükrü") }
+
+    override val tiles = Tiles({ _, _, _ -> null })
 
     override fun startPush() = repository.setPushToken("test-phone")
 }
@@ -53,12 +57,12 @@ class LaunchTest {
         compose.onNode(hasText("Google ile devam et")).performClick()
     }
 
-    /** Someone new: three boxes, and no way around any of them. */
+    /** Someone new: two boxes, and no way around either of them. */
     @OptIn(ExperimentalTestApi::class)
     private fun agree() {
         compose.waitUntilAtLeastOneExists(hasText("Başlamadan önce"), 10_000)
         assertEquals("0", server.sql("select count(*) from users where google_sub = 'sukru'"))
-        for (box in listOf("Kullanım koşullarını kabul ediyorum.", "18 yaşında veya daha büyüğüm.", "Tuvalet kayıtlarımın")) {
+        for (box in listOf("Kullanım koşullarını kabul ediyorum.", "18 yaşında veya daha büyüğüm.")) {
             compose.onNode(hasText("Kabul et ve başla")).assertIsNotEnabled()
             compose.onNode(hasText(box, substring = true)).assertIsOff().performScrollTo().performClick()
         }
@@ -81,6 +85,23 @@ class LaunchTest {
                 compose.waitUntil(10_000) { repository.logs.value.values.singleOrNull()?.rev == 0 }
                 assertEquals("Şükrü", repository.crew.value!!.self.name)
                 compose.waitUntil(10_000) { server.devices() == listOf("test-phone 111111") }
+
+                // On the map, with a question before the first time.
+                compose.onNode(hasText("Şükrü sıçtı")).performClick()
+                fun tap(text: String) {
+                    compose.waitUntilAtLeastOneExists(hasText(text, substring = true) and hasClickAction(), 5_000)
+                    compose.onNode(hasText(text, substring = true) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+                }
+                tap("Haritaya koy"); tap("Vazgeç")
+                compose.onNode(hasText("Buraya koy")).assertDoesNotExist()
+                tap("Haritaya koy"); tap("Devam et"); tap("Buraya koy")
+                compose.waitUntilAtLeastOneExists(hasContentDescription("Haritadaki yeri değiştir"), 5_000)
+                compose.onNode(hasContentDescription("Haritadaki yeri değiştir")).performSemanticsAction(SemanticsActions.OnClick)
+                tap("Buraya koy")
+                assertEquals("saved when the sheet closes", null, repository.logs.value.values.single().pin)
+                compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+                compose.waitUntil(10_000) { repository.logs.value.values.single().run { pin != null && rev == 0 } }
+                assertEquals("41.02 29", server.sql("select json_extract(pin, '$.lat')||' '||json_extract(pin, '$.lon') from logs"))
             }
         } finally {
             server.destroy()

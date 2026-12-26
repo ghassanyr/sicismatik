@@ -41,12 +41,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sicmatik.app.R
 import com.sicmatik.app.domain.Crew
 import com.sicmatik.app.domain.LogEntry
 import com.sicmatik.app.domain.LogSize
 import com.sicmatik.app.domain.LogType
+import com.sicmatik.app.domain.Places
 import com.sicmatik.app.domain.Reaction
 import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.components.Avatar
@@ -54,6 +56,7 @@ import com.sicmatik.app.ui.components.Pill
 import com.sicmatik.app.ui.components.TextArea
 import com.sicmatik.app.ui.components.rememberHaptics
 import com.sicmatik.app.ui.components.squishy
+import com.sicmatik.app.ui.map.StillMap
 import com.sicmatik.app.ui.profile.ReportButton
 import com.sicmatik.app.ui.theme.Motion
 import com.sicmatik.app.ui.theme.palette
@@ -66,6 +69,7 @@ private val Reactions = listOf("👏", "😂", "🔥", "🤢", "👑", "💀")
 private val Minutes = listOf(1, 3, 5, 10, 20, 30, 45)
 private const val NOTE_LIMIT = 140
 private const val PLACE_LIMIT = 60
+private const val USUAL_PLACES = 4
 private const val OLDEST = 48 * 3_600_000L
 
 /** Everything about one log. You can change your own and a pet's, and react to the rest. */
@@ -80,11 +84,15 @@ fun LogSheet(
     onDelete: () -> Unit,
     /** Gives the place stars, 0 takes them away. */
     onRate: (Int) -> Unit = {},
+    /** Puts it on the map, or changes that. */
+    onPin: () -> Unit = {},
+    /** Shows where it is among the other places. */
+    onMap: () -> Unit = {},
 ) {
     val player = state.crew.find(entry.playerId) ?: return
     val editable = player.id == state.me || (player.isPet && !player.hasLeft)
     // Someone else wrote something here. For a pet that can be anyone in the group.
-    val reportable = remember(entry.id) { (entry.note.isNotEmpty() || entry.place.isNotEmpty()) && entry.byId != state.me }
+    val reportable = remember(entry.id) { (entry.note.isNotEmpty() || entry.hasPlace) && entry.byId != state.me }
     val haptics = rememberHaptics()
     var editingTime by remember { mutableStateOf(false) }
     val zone = ZoneId.systemDefault()
@@ -135,8 +143,10 @@ fun LogSheet(
         }
 
         val canRate = state.crew.canRate(saved)
-        if (canRate || (saved.place.isNotEmpty() && !editable)) {
-            Section("📍 ${saved.place}") {
+        if (canRate || (saved.hasPlace && !editable)) {
+            Section(place(saved, null)) {
+                // What you can change is further down, with its own map.
+                if (!editable) saved.pin?.let { StillMap(it, stringResource(R.string.places_map), onMap) }
                 if (canRate) Stars(reactions.find { it.playerId == state.me }?.stars ?: 0) { haptics.tick(); onRate(it) }
                 GivenStars(state, reactions)
             }
@@ -191,7 +201,26 @@ fun LogSheet(
         }
         Section(stringResource(R.string.place)) {
             TextArea(entry.place, stringResource(R.string.place_hint), singleLine = true) { onChange(entry.copy(place = it.take(PLACE_LIMIT))) }
-            if (!canRate && saved.place.isNotEmpty()) GivenStars(state, reactions)
+            val usual = remember(state.logs, state.mine) { Places.usual(state.byMe).take(USUAL_PLACES) }
+            if (usual.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((name, pin) in usual) {
+                        val on = entry.place == name && entry.pin == pin
+                        Pill(
+                            {
+                                haptics.tick()
+                                // A pin that was put there first stays when the name brings none.
+                                onChange(if (on) entry.copy(place = "", pin = null) else entry.copy(place = name, pin = pin ?: entry.pin.takeIf { entry.place.isEmpty() }))
+                            },
+                            selected = on,
+                        ) { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                }
+            }
+            val pin = entry.pin
+            if (pin == null) Pill(onPin, Modifier.fillMaxWidth()) { Text("📍 ${stringResource(R.string.put_on_map)}") }
+            else StillMap(pin, stringResource(R.string.change_pin), onPin)
+            if (!canRate && saved.hasPlace) GivenStars(state, reactions)
         }
         Section(stringResource(R.string.note)) {
             TextArea(entry.note, stringResource(R.string.note_hint)) { onChange(entry.copy(note = it.take(NOTE_LIMIT))) }

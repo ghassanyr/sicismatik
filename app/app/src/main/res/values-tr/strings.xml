@@ -31,6 +31,23 @@
     <string name="place">Nerede?</string>
     <string name="place_hint">Ev, ofis, çalı arkası…</string>
     <string name="rate_place">Mekâna puan ver</string>
+    <string name="on_the_map">Haritada</string>
+    <string name="put_on_map">Haritaya koy</string>
+    <string name="change_pin">Haritadaki yeri değiştir</string>
+    <string name="pin_title">Neredeydi?</string>
+    <string name="pin_hint">İğne doğru yere gelene kadar haritayı kaydır.</string>
+    <string name="where_i_am">Bulunduğum yer</string>
+    <string name="looking">Seni arıyorum…</string>
+    <string name="put_here">Buraya koy</string>
+    <string name="remove_pin">İğneyi kaldır</string>
+    <string name="location_denied">Uygulamanın konumunu görme izni yok. Telefonun ayarlarından izin ver ya da haritayı kendin kaydır.</string>
+    <string name="location_off">Bu telefonda konum kapalı. Aç ya da haritayı kendin kaydır.</string>
+    <string name="location_unknown">Seni bulamadım. Tekrar dene ya da haritayı kendin kaydır.</string>
+    <string name="pin_warning_title">Bunu arkadaşların görecek</string>
+    <string name="pin_warning">Grubundaki herkes tam olarak nerede olduğunu görecek. Evdeysen bu, senin adresin demek.</string>
+    <string name="go_on">Devam et</string>
+    <string name="places_map">Mekânlarımızın haritası</string>
+    <string name="places_empty">Henüz mekân yok. Kayıtlarından birini aç ve haritaya koy.</string>
     <string name="note">Not</string>
     <string name="note_hint">Anlatmak istersen…</string>
     <string name="size_small">Küçük</string>
@@ -241,6 +258,10 @@
         <item>Emin misin? Çiş için yalan söylüyorsun. Tek puan için.</item>
         <item>Bu mesane değil, bozuk musluk.</item>
     </string-array>
+    <plurals name="visits">
+        <item quantity="one">%d ziyaret</item>
+        <item quantity="other">%d ziyaret</item>
+    </plurals>
     <plurals name="days_left">
         <item quantity="one">%d gün kaldı</item>
         <item quantity="other">%d gün kaldı</item>
