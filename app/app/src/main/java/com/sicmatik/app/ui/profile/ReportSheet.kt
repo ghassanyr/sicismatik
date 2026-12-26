@@ -69,7 +69,7 @@ fun ReportSheet(player: Player, entry: LogEntry?, onSend: suspend (ReportReason,
             return@SheetColumn
         }
         Text(stringResource(R.string.report_title, name), style = MaterialTheme.typography.headlineMedium, color = palette.text, textAlign = TextAlign.Center)
-        if (entry != null) Card(Modifier.fillMaxWidth()) { Text(entry.note, style = MaterialTheme.typography.bodyLarge, color = palette.text) }
+        if (entry != null) Card(Modifier.fillMaxWidth()) { Text(listOf(entry.place, entry.note).filter { it.isNotEmpty() }.joinToString("\n"), style = MaterialTheme.typography.bodyLarge, color = palette.text) }
         for (option in ReportReason.about(player, entry)) {
             Pill({ haptics.tick(); reason = option }, Modifier.fillMaxWidth(), selected = reason == option) { Text(stringResource(option.label), textAlign = TextAlign.Center) }
         }

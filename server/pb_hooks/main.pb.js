@@ -34,15 +34,15 @@ onRecordUpdateRequest((e) => {
 }, "logs")
 
 onRecordCreateRequest((e) => {
-  if (!e.hasSuperuserAuth()) require(`${__hooks}/lib/rules.js`).checkEmoji(e.record)
+  if (!e.hasSuperuserAuth()) require(`${__hooks}/lib/rules.js`).checkReaction(e.record)
   e.next()
 }, "reactions")
 
 onRecordUpdateRequest((e) => {
   if (!e.hasSuperuserAuth()) {
-    const { checkEmoji, keep } = require(`${__hooks}/lib/rules.js`)
+    const { checkReaction, keep } = require(`${__hooks}/lib/rules.js`)
     keep(e.record, "log", "player")
-    checkEmoji(e.record)
+    checkReaction(e.record)
   }
   e.next()
 }, "reactions")
@@ -262,6 +262,7 @@ $app.rootCmd.addCommand(new Command({
       console.log([
         `${r.id}  ${r.getString("created").slice(0, 16)}  ${r.getString("reason")}`,
         `  about:  ${r.getString("name") || "(no name)"}`,
+        r.getString("place") && `  place:  ${r.getString("place")}`,
         r.getString("note") && `  note:   ${r.getString("note")}`,
         r.getString("text") && `  said:   ${r.getString("text")}`,
         r.getString("photo") && `  photo:  ${$app.dataDir()}/storage/${r.baseFilesPath()}/${r.getString("photo")}`,

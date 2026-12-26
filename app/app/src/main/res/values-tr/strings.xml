@@ -28,6 +28,9 @@
     <string name="rating">Kaç puan verirsin?</string>
     <string name="size">Boyut</string>
     <string name="duration">Süre</string>
+    <string name="place">Nerede?</string>
+    <string name="place_hint">Ev, ofis, çalı arkası…</string>
+    <string name="rate_place">Mekâna puan ver</string>
     <string name="note">Not</string>
     <string name="note_hint">Anlatmak istersen…</string>
     <string name="size_small">Küçük</string>
@@ -204,7 +207,7 @@
     <string name="close">Kapat</string>
     <string name="report">Şikayet et</string>
     <string name="report_title">%s hakkında şikayet</string>
-    <string name="report_note">Uygunsuz not</string>
+    <string name="report_note">Uygunsuz not veya yer</string>
     <string name="report_photo">Uygunsuz fotoğraf</string>
     <string name="report_name">Uygunsuz isim</string>
     <string name="report_harassment">Beni rahatsız ediyor</string>

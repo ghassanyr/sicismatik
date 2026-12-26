@@ -60,6 +60,7 @@ import com.sicmatik.app.domain.LogType
 import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Repeats
 import com.sicmatik.app.domain.Scoring
+import com.sicmatik.app.domain.stars
 import com.sicmatik.app.ui.AppState
 import com.sicmatik.app.ui.components.Avatar
 import com.sicmatik.app.ui.components.Card
@@ -174,7 +175,8 @@ fun HomeScreen(
                     FeedRow(
                         entry, player,
                         loggedBy = crew.find(entry.byId),
-                        reactions = state.reactions[entry.id].orEmpty().map { it.emoji },
+                        reactions = state.reactions[entry.id].orEmpty().map { it.emoji }.filter { it.isNotEmpty() },
+                        stars = state.reactions[entry.id]?.stars(),
                         mark = marks[entry.id],
                         onClick = { onOpenLog(entry) },
                         modifier = Modifier.animateItem(

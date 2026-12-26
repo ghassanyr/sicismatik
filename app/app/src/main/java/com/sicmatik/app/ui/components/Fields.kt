@@ -52,11 +52,12 @@ fun LineField(
     )
 }
 
-/** Room for a few sentences. */
+/** Room for a few sentences, or for one line that starts on the left. */
 @Composable
-fun TextArea(value: String, hint: String, onValue: (String) -> Unit) {
+fun TextArea(value: String, hint: String, singleLine: Boolean = false, onValue: (String) -> Unit) {
     BasicTextField(
         value, onValue,
+        singleLine = singleLine,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.text),
         cursorBrush = SolidColor(palette.text),
         modifier = Modifier.fillMaxWidth().clip(CardShape).background(palette.card).padding(18.dp),

@@ -123,7 +123,7 @@ function dataOf(user) {
   const nameOf = {}
   for (const seat of seats) nameOf[seat.getString("group")] = $app.findRecordById("groups", seat.getString("group")).getString("name")
   const logs = (filter) => all("logs", filter, "at", me).map((log) =>
-    Object.assign(pick(log, "id", "type", "at", "rating", "size", "duration", "note", "deleted", "doubted", "created"), { group: log.getString("group") }))
+    Object.assign(pick(log, "id", "type", "at", "rating", "size", "duration", "place", "note", "deleted", "doubted", "created"), { group: log.getString("group") }))
   return {
     account: { google_account_number: user.getString("google_sub"), created: user.getString("created"), terms_version: user.getInt("terms_version"), terms_accepted_at: user.getString("terms_at") },
     profiles: seats.map((seat) => {
@@ -135,7 +135,7 @@ function dataOf(user) {
     }),
     logs: logs("player.user = {:user}"),
     logs_for_pets: logs("by.user = {:user} && player.kind = 'pet'"),
-    reactions: all("reactions", "player.user = {:user}", "created", me).map((r) => pick(r, "log", "emoji", "deleted", "created")),
+    reactions: all("reactions", "player.user = {:user}", "created", me).map((r) => pick(r, "log", "emoji", "stars", "deleted", "created")),
     pokes_sent: all("nudges", "sender.user = {:user}", "at", me).map((n) => new Date(n.getInt("at") * 1000).toISOString()),
     phones: all("devices", "user = {:user}", "created", me).map((d) => pick(d, "logs", "overtakes", "results", "reminders", "pets", "pokes", "created")),
     blocked: all("blocks", "user = {:user}", "created", me).map((b) => pick(b, "blocked", "created")),

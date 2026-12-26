@@ -86,6 +86,8 @@ data class LogEntry(
     val size: LogSize? = null,
     val durationSeconds: Int = 0,
     val note: String = "",
+    /** Where it happened, in your own words. */
+    val place: String = "",
     override val rev: Int = 0,
     override val onServer: Boolean = false,
     override val updated: String = "",
@@ -96,16 +98,23 @@ data class LogEntry(
 ) : Syncable {
     /** Worth points. */
     val counts get() = !deleted && !rejected && !doubted
-    val hasDetails get() = rating > 0 || size != null || durationSeconds > 0 || note.isNotEmpty()
+    val hasDetails get() = rating > 0 || size != null || durationSeconds > 0 || place.isNotEmpty() || note.isNotEmpty()
 }
 
+/** What one player thinks of one log. */
 data class Reaction(
     override val id: String,
     val logId: String,
     val playerId: String,
+    /** Empty when there are only [stars]. */
     val emoji: String,
     val deleted: Boolean = false,
+    /** For the place, 1 to 5, or 0. */
+    val stars: Int = 0,
     override val rev: Int = 0,
     override val onServer: Boolean = false,
     override val updated: String = "",
 ) : Syncable
+
+/** What friends think of the place, on average. Null when nobody rated it. */
+fun Collection<Reaction>.stars(): Double? = map { it.stars }.filter { it > 0 }.ifEmpty { null }?.average()

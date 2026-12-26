@@ -65,6 +65,7 @@ import java.time.ZoneId
 private val Reactions = listOf("👏", "😂", "🔥", "🤢", "👑", "💀")
 private val Minutes = listOf(1, 3, 5, 10, 20, 30, 45)
 private const val NOTE_LIMIT = 140
+private const val PLACE_LIMIT = 60
 private const val OLDEST = 48 * 3_600_000L
 
 /** Everything about one log. You can change your own and a pet's, and react to the rest. */
@@ -77,11 +78,13 @@ fun LogSheet(
     onReact: (String?) -> Unit,
     onReport: () -> Unit,
     onDelete: () -> Unit,
+    /** Gives the place stars, 0 takes them away. */
+    onRate: (Int) -> Unit = {},
 ) {
     val player = state.crew.find(entry.playerId) ?: return
     val editable = player.id == state.me || (player.isPet && !player.hasLeft)
     // Someone else wrote something here. For a pet that can be anyone in the group.
-    val reportable = remember(entry.id) { entry.note.isNotEmpty() && entry.byId != state.me }
+    val reportable = remember(entry.id) { (entry.note.isNotEmpty() || entry.place.isNotEmpty()) && entry.byId != state.me }
     val haptics = rememberHaptics()
     var editingTime by remember { mutableStateOf(false) }
     val zone = ZoneId.systemDefault()
@@ -114,9 +117,9 @@ fun LogSheet(
         val reactions = state.reactions[entry.id].orEmpty()
         ReactionRow(state, reactions, onReact = { haptics.tick(); onReact(it) })
         // From the state, because it can change while this is open.
-        val doubted = state.logs.find { it.id == entry.id }?.doubted ?: entry.doubted
+        val saved = state.logs.find { it.id == entry.id } ?: entry
         val canDoubt = state.crew.canDoubt(entry, state.now)
-        if (canDoubt || doubted) {
+        if (canDoubt || saved.doubted) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (canDoubt) {
                     val on = reactions.any { it.playerId == state.me && it.emoji == Crew.DOUBT }
@@ -125,9 +128,17 @@ fun LogSheet(
                     }
                 }
                 Text(
-                    stringResource(if (doubted) R.string.doubted else R.string.doubt_hint),
-                    style = MaterialTheme.typography.bodyMedium, color = if (doubted) palette.alert else palette.faint,
+                    stringResource(if (saved.doubted) R.string.doubted else R.string.doubt_hint),
+                    style = MaterialTheme.typography.bodyMedium, color = if (saved.doubted) palette.alert else palette.faint,
                 )
+            }
+        }
+
+        val canRate = state.crew.canRate(saved)
+        if (canRate || (saved.place.isNotEmpty() && !editable)) {
+            Section("📍 ${saved.place}") {
+                if (canRate) Stars(reactions.find { it.playerId == state.me }?.stars ?: 0) { haptics.tick(); onRate(it) }
+                GivenStars(state, reactions)
             }
         }
 
@@ -178,6 +189,10 @@ fun LogSheet(
                 }
             }
         }
+        Section(stringResource(R.string.place)) {
+            TextArea(entry.place, stringResource(R.string.place_hint), singleLine = true) { onChange(entry.copy(place = it.take(PLACE_LIMIT))) }
+            if (!canRate && saved.place.isNotEmpty()) GivenStars(state, reactions)
+        }
         Section(stringResource(R.string.note)) {
             TextArea(entry.note, stringResource(R.string.note_hint)) { onChange(entry.copy(note = it.take(NOTE_LIMIT))) }
         }
@@ -207,6 +222,39 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
+private fun Stars(mine: Int, onRate: (Int) -> Unit) {
+    val rate = stringResource(R.string.rate_place)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(rate, style = MaterialTheme.typography.bodyMedium, color = palette.faint)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (n in 1..5) {
+                val on = n <= mine
+                val scale by animateFloatAsState(if (on) 1f else 0.82f, Motion.bouncy(), label = "stars")
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .squishy { onRate(if (mine == n) 0 else n) }
+                        .semantics { selected = on; contentDescription = "$rate: $n/5" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_star), null,
+                        Modifier.size(42.dp).graphicsLayer { scaleX = scale; scaleY = scale }, tint = if (on) palette.piss else palette.line,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Who gave how many. */
+@Composable
+private fun GivenStars(state: AppState, given: List<Reaction>) {
+    val all = given.filter { it.stars > 0 }.mapNotNull { r -> state.crew.find(r.playerId)?.let { "★ ${r.stars} ${it.name}" } }
+    if (all.isNotEmpty()) Text(all.joinToString("   "), style = MaterialTheme.typography.bodyMedium, color = palette.faint)
+}
+
+@Composable
 private fun ReactionRow(state: AppState, given: List<Reaction>, onReact: (String?) -> Unit) {
     val mine = given.find { it.playerId == state.me }?.emoji
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -225,7 +273,7 @@ private fun ReactionRow(state: AppState, given: List<Reaction>, onReact: (String
                 ) { Text(emoji, style = MaterialTheme.typography.titleLarge) }
             }
         }
-        val others = given.mapNotNull { r -> state.crew.find(r.playerId)?.let { "${r.emoji} ${it.name}" } }
+        val others = given.filter { it.emoji.isNotEmpty() }.mapNotNull { r -> state.crew.find(r.playerId)?.let { "${r.emoji} ${it.name}" } }
         if (others.isNotEmpty()) {
             Text(others.joinToString("   "), style = MaterialTheme.typography.bodyMedium, color = palette.faint)
         }

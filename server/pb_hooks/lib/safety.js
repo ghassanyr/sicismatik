@@ -34,7 +34,7 @@ function report(app, userId, { player, log, reason, text }) {
   const same = { reporter: userId, player, log: entry ? entry.id : "", reason }
   const open = find(app, "reports", "reporter = {:reporter} && player = {:player} && log = {:log} && reason = {:reason} && closed = ''", same)
   const record = open || new Record(app.findCollectionByNameOrId("reports"))
-  record.load(Object.assign({ user, text: text.trim().slice(0, 500), name: about.getString("name"), note: entry ? entry.getString("note") : "" }, same))
+  record.load(Object.assign({ user, text: text.trim().slice(0, 500), name: about.getString("name"), note: entry ? entry.getString("note") : "", place: entry ? entry.getString("place") : "" }, same))
   const photo = reason === "photo" && !open && photoOf(app, about)
   if (photo) record.set("photo", photo)
   app.save(record)
@@ -68,6 +68,7 @@ function clear(app, report) {
   if (reason === "note") {
     const log = app.findRecordById("logs", report.getString("log"))
     log.set("note", "")
+    log.set("place", "")
     return app.save(log)
   }
   if (reason !== "photo" && reason !== "name") throw new Error(`there is nothing to clear for "${reason}"`)
@@ -80,8 +81,9 @@ function clear(app, report) {
 function ban(app, report) {
   const id = report.getString("user")
   if (!id) throw new Error("nobody in particular is behind this one")
-  for (const log of app.findRecordsByFilter("logs", "note != '' && (player.user = {:id} || by.user = {:id})", "", 0, 0, { id })) {
+  for (const log of app.findRecordsByFilter("logs", "(note != '' || place != '') && (player.user = {:id} || by.user = {:id})", "", 0, 0, { id })) {
     log.set("note", "")
+    log.set("place", "")
     app.save(log)
   }
   require(`${__hooks}/lib/groups.js`).leave(app, id)

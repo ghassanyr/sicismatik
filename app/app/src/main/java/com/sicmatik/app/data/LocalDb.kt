@@ -13,7 +13,7 @@ import com.sicmatik.app.domain.Player
 import com.sicmatik.app.domain.Reaction
 
 /** The phone's own copy of everything, so the app opens instantly and works offline. */
-class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelper(context, name, null, 3) {
+class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelper(context, name, null, 4) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.enableWriteAheadLogging()
@@ -24,12 +24,13 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
             """CREATE TABLE logs (id TEXT PRIMARY KEY, player TEXT NOT NULL, by TEXT NOT NULL, type TEXT NOT NULL,
                at INTEGER NOT NULL, deleted INTEGER NOT NULL, rating INTEGER NOT NULL, size TEXT NOT NULL,
                duration INTEGER NOT NULL, note TEXT NOT NULL, rev INTEGER NOT NULL, on_server INTEGER NOT NULL,
-               updated TEXT NOT NULL, rejected INTEGER NOT NULL, doubted INTEGER NOT NULL DEFAULT 0)""",
+               updated TEXT NOT NULL, rejected INTEGER NOT NULL, doubted INTEGER NOT NULL DEFAULT 0,
+               place TEXT NOT NULL DEFAULT '')""",
         )
         db.execSQL(
             """CREATE TABLE reactions (id TEXT PRIMARY KEY, log TEXT NOT NULL, player TEXT NOT NULL,
                emoji TEXT NOT NULL, deleted INTEGER NOT NULL, rev INTEGER NOT NULL, on_server INTEGER NOT NULL,
-               updated TEXT NOT NULL)""",
+               updated TEXT NOT NULL, stars INTEGER NOT NULL DEFAULT 0)""",
         )
         db.execSQL(
             """CREATE TABLE players (id TEXT PRIMARY KEY, name TEXT NOT NULL, pet INTEGER NOT NULL,
@@ -48,7 +49,9 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
             return
         }
         // Everything else stays, because there can be logs that weren't sent yet.
-        db.execSQL("ALTER TABLE logs ADD COLUMN doubted INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 3) db.execSQL("ALTER TABLE logs ADD COLUMN doubted INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE logs ADD COLUMN place TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE reactions ADD COLUMN stars INTEGER NOT NULL DEFAULT 0")
     }
 
     /** Someone else's phone from here on. */
@@ -59,13 +62,13 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
             id = text("id"), playerId = text("player"), byId = text("by"), type = LogType.of(text("type")),
             at = long("at"), deleted = flag("deleted"), rating = int("rating"), size = LogSize.of(text("size")),
             durationSeconds = int("duration"), note = text("note"), rev = int("rev"),
-            onServer = flag("on_server"), updated = text("updated"), rejected = flag("rejected"), doubted = flag("doubted"),
+            onServer = flag("on_server"), updated = text("updated"), rejected = flag("rejected"), doubted = flag("doubted"), place = text("place"),
         )
     }
 
     fun reactions(): List<Reaction> = all("reactions") {
         Reaction(
-            id = text("id"), logId = text("log"), playerId = text("player"), emoji = text("emoji"),
+            id = text("id"), logId = text("log"), playerId = text("player"), emoji = text("emoji"), stars = int("stars"),
             deleted = flag("deleted"), rev = int("rev"), onServer = flag("on_server"), updated = text("updated"),
         )
     }
@@ -84,11 +87,11 @@ class LocalDb(context: Context, name: String? = "sicmatik.db") : SQLiteOpenHelpe
         put("id", it.id); put("player", it.playerId); put("by", it.byId); put("type", it.type.wire)
         put("at", it.at); put("deleted", it.deleted); put("rating", it.rating); put("size", it.size?.wire.orEmpty())
         put("duration", it.durationSeconds); put("note", it.note); put("rev", it.rev)
-        put("on_server", it.onServer); put("updated", it.updated); put("rejected", it.rejected); put("doubted", it.doubted)
+        put("on_server", it.onServer); put("updated", it.updated); put("rejected", it.rejected); put("doubted", it.doubted); put("place", it.place)
     }
 
     fun saveReactions(entries: Collection<Reaction>) = save("reactions", entries) {
-        put("id", it.id); put("log", it.logId); put("player", it.playerId); put("emoji", it.emoji)
+        put("id", it.id); put("log", it.logId); put("player", it.playerId); put("emoji", it.emoji); put("stars", it.stars)
         put("deleted", it.deleted); put("rev", it.rev); put("on_server", it.onServer); put("updated", it.updated)
     }
 

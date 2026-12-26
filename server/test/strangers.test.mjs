@@ -118,7 +118,7 @@ test("a report keeps what it was about, and reaches us", async () => {
   assert.match(await s.command("moderator", "nobody at all"), /nobody has that name/)
   assert.match(await s.command("moderator", "cem"), /cem now hears about reports/)
   const photo = await setPhoto("bora")
-  const note = (await log("bora", { note: "something awful" })).data.id
+  const note = (await log("bora", { note: "something awful", place: "somewhere awful" })).data.id
   google.sent.length = 0
   assert.equal((await report("ada", { player: people.bora, log: note, reason: "note", text: "  please look  " })).status, 204)
   assert.deepEqual([received("cem").map((m) => [m.data.event, m.data.reason, m.data.name, m.data.show]), received("bora"), received("ada")], [[["report", "note", "bora", "1"]], [], []])
@@ -126,15 +126,16 @@ test("a report keeps what it was about, and reaches us", async () => {
   await report("ada", { player: people.bora, reason: "photo", text: "again" })
 
   // They change it before anyone looks.
-  await api("PATCH", `${logs}/${note}`, { as: "bora", body: { note: "" } })
+  await api("PATCH", `${logs}/${note}`, { as: "bora", body: { note: "", place: "" } })
   await api("PATCH", `collections/players/records/${people.bora}`, { as: "bora", body: { photo: null } })
   const saved = await items("admin", "reports")
   assert.equal(saved.length, 2, "the same thing twice is one report")
   const [first, second] = ["note", "photo"].map((reason) => saved.find((r) => r.reason === reason))
-  assert.deepEqual([first.name, first.note, first.text], ["bora", "something awful", "please look"])
+  assert.deepEqual([first.name, first.note, first.place, first.text], ["bora", "something awful", "somewhere awful", "please look"])
   assert.ok(second.photo && second.photo !== photo)
   const listed = await s.command("reports")
   assert.match(listed, /something awful/)
+  assert.match(listed, /somewhere awful/)
   assert.deepEqual(readFileSync(listed.match(/photo: {2}(.*)/)[1]), PNG)
   for (const who of ["ada", "bora", undefined]) assert.equal((await api("GET", "collections/reports/records", { as: who })).status, 403)
 })
@@ -149,7 +150,7 @@ test("you can only report who you play with, and for a reason", async () => {
 })
 
 test("with a pet, whoever wrote the note is behind it", async () => {
-  const note = (await log("bora", { player: people.jc, note: "via the dog" })).data.id
+  const note = (await log("bora", { player: people.jc, note: "via the dog", place: "behind the dog" })).data.id
   await report("ada", { player: people.jc, log: note, reason: "note" })
   await report("ada", { player: people.jc, reason: "name" })
   const about = (await items("admin", "reports")).filter((r) => r.player === people.jc)
@@ -166,7 +167,7 @@ test("we can leave it, or take it away", async () => {
   assert.equal((await items("ada", "players")).find((p) => p.id === people.bora).photo, "", photo)
   const note = await openReport("note", people.jc)
   await s.command("reports", note, "clear")
-  assert.ok(!(await items("ada", "logs")).some((l) => l.note === "via the dog"))
+  assert.ok(!(await items("ada", "logs")).some((l) => l.note === "via the dog" || l.place === "behind the dog"))
   await s.command("reports", await openReport("name", people.jc), "clear")
   assert.equal((await items("ada", "players")).find((p) => p.id === people.jc).name, "")
   assert.match(await s.command("reports"), /nothing to look at/)
@@ -176,12 +177,13 @@ test("a closed account is out everywhere, and can't come back", async () => {
   await s.signIn("dora"); await s.joinGroup("dora", "ada")
   await setPhoto("dora")
   await log("dora", { note: "bad" })
+  await log("dora", { place: "bad" })
   await report("ada", { player: people.dora, reason: "harassment", text: "every day" })
   const seat = people.dora
   await s.command("reports", await openReport("harassment", seat), "ban")
   const left = (await items("ada", "players")).find((p) => p.id === seat)
   assert.deepEqual([left.name, left.photo, left.left_at !== ""], ["", "", true])
-  assert.ok(!(await items("ada", "logs")).some((l) => l.note === "bad"))
+  assert.ok(!(await items("ada", "logs")).some((l) => l.note === "bad" || l.place === "bad"))
   assert.notEqual((await api("POST", "collections/users/auth-refresh", { as: "dora" })).status, 200)
   assert.equal((await items("dora", "logs")).length, 0)
   const token = () => s.idToken({ sub: "google-dora" })
@@ -198,11 +200,11 @@ test("a closed account is out everywhere, and can't come back", async () => {
 test("you can take along everything about you, and nothing about anyone else", async () => {
   await s.signIn("eda"); await s.joinGroup("eda", "ada")
   await setPhoto("eda")
-  await log("eda", { note: "mine", rating: 4 })
+  await log("eda", { note: "mine", rating: 4, place: "my place" })
   await log("eda", { player: people.jc, note: "for the dog" })
   await log("ada", { note: "not yours" })
   const theirs = (await log("ada")).data.id
-  await api("POST", "collections/reactions/records", { as: "eda", body: { log: theirs, player: people.eda, emoji: "👑" } })
+  await api("POST", "collections/reactions/records", { as: "eda", body: { log: theirs, player: people.eda, emoji: "👑", stars: 3 } })
   await api("POST", "sicmatik/block", { as: "eda", body: { player: people.bora, blocked: true } })
   await api("POST", "sicmatik/poke", { as: "eda", body: { to: people.ada } })
   await api("POST", "sicmatik/device", { as: "eda", body: { token: "phone-eda", logs: true } })
@@ -212,7 +214,8 @@ test("you can take along everything about you, and nothing about anyone else", a
   assert.equal(d.account.google_account_number, "google-eda")
   assert.equal(d.profiles.length, 1)
   assert.deepEqual(Buffer.from(d.profiles[0].photo.split(",")[1], "base64"), PNG)
-  assert.deepEqual(d.logs.map((l) => [l.note, l.rating]), [["mine", 4]])
+  assert.deepEqual(d.logs.map((l) => [l.note, l.rating, l.place]), [["mine", 4, "my place"]])
+  assert.equal(d.reactions[0].stars, 3)
   assert.match(d.logs[0].at, /^\d{4}-\d\d-\d\d /)
   assert.deepEqual(d.logs_for_pets.map((l) => l.note), ["for the dog"])
   assert.deepEqual([d.reactions.length, d.blocked.length, d.pokes_sent.length, d.phones.length], [1, 1, 1, 1])

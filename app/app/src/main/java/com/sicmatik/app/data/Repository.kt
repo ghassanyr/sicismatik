@@ -236,12 +236,24 @@ class Repository(
     }
 
     /** Sets your reaction on a log. Null takes it away. */
-    fun react(logId: String, emoji: String?) {
+    fun react(logId: String, emoji: String?) = opinion(logId) { it.copy(emoji = emoji.orEmpty()) }
+
+    /** Gives the place of a log 1 to 5 stars. 0 takes them away. */
+    fun rate(logId: String, stars: Int) = opinion(logId) { it.copy(stars = stars) }
+
+    private fun opinion(logId: String, edit: (Reaction) -> Reaction) {
         val playerId = _crew.value?.me ?: return
         val id = reactionId(logId, playerId)
         _reactions.update { all ->
-            val old = all[id] ?: if (emoji == null) return else Reaction(id, logId, playerId, emoji)
-            all + (id to old.copy(emoji = emoji ?: old.emoji, deleted = emoji == null, rev = old.rev + 1))
+            val old = all[id]
+            val before = old?.takeIf { !it.deleted } ?: Reaction(id, logId, playerId, "")
+            val after = edit(before)
+            val nothing = after.emoji.isEmpty() && after.stars == 0
+            if (nothing && old == null) return
+            all + (id to (old ?: before).copy(
+                emoji = if (nothing) before.emoji else after.emoji, stars = if (nothing) before.stars else after.stars,
+                deleted = nothing, rev = (old?.rev ?: 0) + 1,
+            ))
         }
         saveAndSend { _reactions.value[id]?.let { db.saveReactions(listOf(it)) } }
     }
