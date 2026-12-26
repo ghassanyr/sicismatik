@@ -7,7 +7,7 @@ import { HOUR, iso, newId, start } from "./harness.mjs"
 const MINUTE = 60_000
 let s, api, people, google, group
 before(async () => {
-  s = await start(process.env.PB_PORT ?? "18096")
+  s = await start(process.env.PB_PORT ?? "18097")
   ;({ api, people, google } = s)
   for (const who of ["ada", "bora", "cem"]) await s.signIn(who)
   for (const who of ["bora", "cem"]) await s.joinGroup(who, "ada")

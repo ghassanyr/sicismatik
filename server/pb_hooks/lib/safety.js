@@ -2,6 +2,7 @@
 
 const REASONS = ["photo", "name", "note", "harassment", "underage", "other"]
 const KEEP_DAYS = 365
+const NO_PIN = { lon: 0, lat: 0 }
 
 const problem = (code, message) => new BadRequestError(message, { report: new ValidationError(code, message) })
 
@@ -34,7 +35,7 @@ function report(app, userId, { player, log, reason, text }) {
   const same = { reporter: userId, player, log: entry ? entry.id : "", reason }
   const open = find(app, "reports", "reporter = {:reporter} && player = {:player} && log = {:log} && reason = {:reason} && closed = ''", same)
   const record = open || new Record(app.findCollectionByNameOrId("reports"))
-  record.load(Object.assign({ user, text: text.trim().slice(0, 500), name: about.getString("name"), note: entry ? entry.getString("note") : "", place: entry ? entry.getString("place") : "" }, same))
+  record.load(Object.assign({ user, text: text.trim().slice(0, 500), name: about.getString("name"), note: entry ? entry.getString("note") : "", place: entry ? entry.getString("place") : "", pin: entry ? entry.get("pin") : NO_PIN }, same))
   const photo = reason === "photo" && !open && photoOf(app, about)
   if (photo) record.set("photo", photo)
   app.save(record)
@@ -66,7 +67,7 @@ const openReports = () => $app.findRecordsByFilter("reports", "closed = ''", "cr
 function silence(app, log) {
   log.set("note", "")
   log.set("place", "")
-  log.set("pin", { lon: 0, lat: 0 })
+  log.set("pin", NO_PIN)
   app.save(log)
 }
 

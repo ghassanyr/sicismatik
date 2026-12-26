@@ -259,10 +259,12 @@ $app.rootCmd.addCommand(new Command({
     const open = openReports()
     if (open.length === 0) console.log("nothing to look at")
     for (const r of open) {
+      const pin = r.get("pin")
       console.log([
         `${r.id}  ${r.getString("created").slice(0, 16)}  ${r.getString("reason")}`,
         `  about:  ${r.getString("name") || "(no name)"}`,
         r.getString("place") && `  place:  ${r.getString("place")}`,
+        (pin.lat !== 0 || pin.lon !== 0) && `  pin:    ${pin.lat}, ${pin.lon}`,
         r.getString("note") && `  note:   ${r.getString("note")}`,
         r.getString("text") && `  said:   ${r.getString("text")}`,
         r.getString("photo") && `  photo:  ${$app.dataDir()}/storage/${r.baseFilesPath()}/${r.getString("photo")}`,

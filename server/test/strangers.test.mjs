@@ -118,7 +118,7 @@ test("a report keeps what it was about, and reaches us", async () => {
   assert.match(await s.command("moderator", "nobody at all"), /nobody has that name/)
   assert.match(await s.command("moderator", "cem"), /cem now hears about reports/)
   const photo = await setPhoto("bora")
-  const note = (await log("bora", { note: "something awful", place: "somewhere awful" })).data.id
+  const note = (await log("bora", { note: "something awful", place: "somewhere awful", pin: { lon: 28.97, lat: 41.03 } })).data.id
   google.sent.length = 0
   assert.equal((await report("ada", { player: people.bora, log: note, reason: "note", text: "  please look  " })).status, 204)
   assert.deepEqual([received("cem").map((m) => [m.data.event, m.data.reason, m.data.name, m.data.show]), received("bora"), received("ada")], [[["report", "note", "bora", "1"]], [], []])
@@ -126,16 +126,17 @@ test("a report keeps what it was about, and reaches us", async () => {
   await report("ada", { player: people.bora, reason: "photo", text: "again" })
 
   // They change it before anyone looks.
-  await api("PATCH", `${logs}/${note}`, { as: "bora", body: { note: "", place: "" } })
+  await api("PATCH", `${logs}/${note}`, { as: "bora", body: { note: "", place: "", pin: { lon: 0, lat: 0 } } })
   await api("PATCH", `collections/players/records/${people.bora}`, { as: "bora", body: { photo: null } })
   const saved = await items("admin", "reports")
   assert.equal(saved.length, 2, "the same thing twice is one report")
   const [first, second] = ["note", "photo"].map((reason) => saved.find((r) => r.reason === reason))
-  assert.deepEqual([first.name, first.note, first.place, first.text], ["bora", "something awful", "somewhere awful", "please look"])
+  assert.deepEqual([first.name, first.note, first.place, first.pin, first.text], ["bora", "something awful", "somewhere awful", { lon: 28.97, lat: 41.03 }, "please look"])
   assert.ok(second.photo && second.photo !== photo)
   const listed = await s.command("reports")
   assert.match(listed, /something awful/)
   assert.match(listed, /somewhere awful/)
+  assert.deepEqual(listed.match(/pin: .*/g), ["pin:    41.03, 28.97"], "not for the photo")
   assert.deepEqual(readFileSync(listed.match(/photo: {2}(.*)/)[1]), PNG)
   for (const who of ["ada", "bora", undefined]) assert.equal((await api("GET", "collections/reports/records", { as: who })).status, 403)
 })
